@@ -20,7 +20,7 @@ from __future__ import annotations
 
 import logging
 from dataclasses import replace
-from enum import Enum
+from enum import StrEnum
 
 from PySide6.QtCore import QObject, QRect, QTimer, Signal
 from PySide6.QtGui import QColor
@@ -40,7 +40,7 @@ FALLBACK_BACKGROUND = QColor(32, 32, 32)
 MIN_PAINTED = 8
 
 
-class EmbedMode(str, Enum):
+class EmbedMode(StrEnum):
     EMBEDDED = "embedded"
     FLOATING = "floating"
 
@@ -106,7 +106,9 @@ class EmbedController(QObject):
         self.mode = None  # force the window to be rebuilt in the new shape
         self.apply()
 
-    def set_geometry(self, *, bar_width: int, bar_height: int, margin: int | None = None) -> None:
+    def set_geometry(
+        self, *, bar_width: int, bar_height: int, margin: int | None = None
+    ) -> None:
         self.bar_width = bar_width
         self.bar_height = bar_height
         if margin is not None:
@@ -138,9 +140,9 @@ class EmbedController(QObject):
         scale = info.scale
         slot = compute_slot(
             info,
-            bar_width=int(round(self.bar_width * scale)),
-            bar_height=int(round(self.bar_height * scale)),
-            margin=int(round(self.margin * scale)),
+            bar_width=round(self.bar_width * scale),
+            bar_height=round(self.bar_height * scale),
+            margin=round(self.margin * scale),
         )
         if slot is None:
             return None
@@ -155,8 +157,8 @@ class EmbedController(QObject):
         self._set_painted(width, height)
         return replace(
             slot,
-            width=int(round(width * scale)),
-            height=int(round(height * scale)),
+            width=round(width * scale),
+            height=round(height * scale),
         )
 
     def _attach_embedded(self) -> bool:
@@ -230,9 +232,9 @@ class EmbedController(QObject):
     def _floating_geometry(self, info: TaskbarInfo | None) -> tuple[int, int, int, int]:
         # Nothing constrains a floating window, so it gets the size it asked for.
         self._set_painted(self.bar_width, self.bar_height)
-        width = int(round(self.bar_width * self.scale))
-        height = int(round(self.bar_height * self.scale))
-        margin = int(round(self.margin * self.scale))
+        width = round(self.bar_width * self.scale)
+        height = round(self.bar_height * self.scale)
+        margin = round(self.margin * self.scale)
 
         if info is not None and info.is_horizontal:
             anchor_right = info.tray_notify_left or info.right

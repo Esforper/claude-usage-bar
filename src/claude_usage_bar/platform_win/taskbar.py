@@ -135,7 +135,7 @@ def find_taskbar() -> TaskbarInfo | None:
 
     try:
         dpi = int(user32.GetDpiForWindow(hwnd)) or 96
-    except Exception:
+    except Exception:  # noqa: BLE001 - missing before Win10 1607; 96 is the safe default
         dpi = 96
 
     return TaskbarInfo(
@@ -185,7 +185,7 @@ def compute_slot(
             log.info("no room on the taskbar (width %d)", width)
             return None
 
-    inset = max(1, int(round(TASKBAR_EDGE_INSET * info.scale)))
+    inset = max(1, round(TASKBAR_EDGE_INSET * info.scale))
     usable = max(1, info.height - inset * 2)
     height = min(bar_height, usable)
     y = info.top + inset + (usable - height) // 2

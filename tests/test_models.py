@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 
 from claude_usage_bar.core.models import (
     ConnectionState,
@@ -11,7 +11,7 @@ from claude_usage_bar.core.models import (
     humanize_delta,
 )
 
-NOW = datetime(2026, 8, 21, 9, 0, tzinfo=timezone.utc)
+NOW = datetime(2026, 8, 21, 9, 0, tzinfo=UTC)
 
 
 def test_humanize_delta():

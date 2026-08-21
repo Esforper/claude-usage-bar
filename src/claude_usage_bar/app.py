@@ -1,4 +1,4 @@
-"""Wires everything together.
+r"""Wires everything together.
 
 Data flows one way:
 
@@ -18,10 +18,10 @@ from PySide6.QtCore import QFileSystemWatcher, QObject, QPoint, QRect, QTimer
 from PySide6.QtWidgets import QApplication
 
 from .config import Config, state_dir
-from .i18n import set_language
 from .core.credentials import CredentialStore
 from .core.models import ConnectionState, UsageSnapshot
 from .core.poller import UsagePoller
+from .i18n import set_language
 from .platform_win import autostart, credential_manager
 from .platform_win._win import set_dpi_awareness
 from .platform_win.child_canvas import ChildCanvas

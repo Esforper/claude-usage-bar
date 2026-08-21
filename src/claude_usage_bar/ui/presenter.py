@@ -154,11 +154,12 @@ class BarPresenter(QObject):
 
     def render(self) -> QImage:
         metrics = self._metrics
-        width = max(1, int(round(metrics.width * self._scale)))
-        height = max(1, int(round(metrics.height * self._scale)))
+        width = max(1, round(metrics.width * self._scale))
+        height = max(1, round(metrics.height * self._scale))
 
         image = QImage(width, height, QImage.Format.Format_ARGB32_Premultiplied)
-        image.fill(self._background if self._background is not None else Qt.GlobalColor.transparent)
+        opaque = self._background is not None
+        image.fill(self._background if opaque else Qt.GlobalColor.transparent)
 
         painter = QPainter(image)
         painter.scale(self._scale, self._scale)

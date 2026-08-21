@@ -7,6 +7,7 @@ There is no console when the app starts at logon, so `--diagnose` and
 from __future__ import annotations
 
 import argparse
+import contextlib
 import json
 import logging
 import sys
@@ -20,7 +21,7 @@ def _build_parser() -> argparse.ArgumentParser:
         prog="claude-usage-bar",
         description="Shows the Claude usage quota on the Windows taskbar.",
     )
-    parser.add_argument("--console", action="store_true", help="also print the log to the console")
+    parser.add_argument("--console", action="store_true", help="also log to the console")
     parser.add_argument("--debug", action="store_true", help="verbose logging")
     parser.add_argument(
         "--hidden", action="store_true", help="start with the bar hidden, tray icon only"
@@ -39,7 +40,7 @@ def _build_parser() -> argparse.ArgumentParser:
 
 
 def _diagnose() -> int:
-    from .core.credentials import CredentialStore, CredentialsError
+    from .core.credentials import CredentialsError, CredentialStore
     from .core.usage_client import fetch_usage, parse_snapshot
     from .platform_win import credential_manager, taskbar
     from .platform_win._win import set_dpi_awareness
@@ -104,10 +105,8 @@ def _force_utf8_console() -> None:
     """Windows consoles default to a codepage that mangles the "·" separator."""
     for stream in (sys.stdout, sys.stderr):
         if stream is not None and hasattr(stream, "reconfigure"):
-            try:
+            with contextlib.suppress(ValueError, OSError):
                 stream.reconfigure(encoding="utf-8", errors="replace")
-            except (ValueError, OSError):
-                pass
 
 
 def main(argv: list[str] | None = None) -> int:

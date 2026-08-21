@@ -7,7 +7,7 @@ window instead.
 
 from __future__ import annotations
 
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 from PySide6.QtCore import QPoint, QRect, QRectF, Qt
 from PySide6.QtGui import QColor, QFont, QPainter, QPainterPath
@@ -89,7 +89,7 @@ class UsageTooltip(QWidget):
 
     # ---------------------------------------------------------------- painting
 
-    def paintEvent(self, event) -> None:  # noqa: N802
+    def paintEvent(self, event) -> None:
         pal = self._palette
         painter = QPainter(self)
         painter.setRenderHint(QPainter.RenderHint.Antialiasing, True)
@@ -102,7 +102,7 @@ class UsageTooltip(QWidget):
         painter.setPen(pal.panel_border)
         painter.drawPath(path)
 
-        now = datetime.now(timezone.utc)
+        now = datetime.now(UTC)
         inner = self.width() - PAD * 2
         y = float(PAD)
 

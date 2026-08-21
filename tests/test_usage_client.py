@@ -5,7 +5,7 @@ much of a shape change the bar can survive.
 from __future__ import annotations
 
 import json
-from datetime import timezone
+from datetime import UTC
 from pathlib import Path
 
 import pytest
@@ -29,7 +29,7 @@ def test_parses_the_real_payload():
     assert snapshot.five_hour.percent == 52.0
     assert snapshot.seven_day.percent == 39.0
     assert snapshot.five_hour.resets_at.tzinfo is not None
-    assert snapshot.five_hour.resets_at.astimezone(timezone.utc).hour == 12
+    assert snapshot.five_hour.resets_at.astimezone(UTC).hour == 12
 
 
 def test_zero_percent_scoped_window_is_not_shown():

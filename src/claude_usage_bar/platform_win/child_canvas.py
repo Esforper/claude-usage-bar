@@ -418,7 +418,7 @@ class ChildCanvas(QObject):
             if msg == WM_DESTROY:
                 self.hwnd = 0
                 return 0
-        except Exception:  # noqa: BLE001 - never let Python raise into Windows
+        except Exception:
             log.exception("could not handle a canvas message (msg=%s)", msg)
             return 0
         return user32.DefWindowProcW(hwnd, msg, wparam, lparam)

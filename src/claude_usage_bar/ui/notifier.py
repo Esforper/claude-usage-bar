@@ -46,7 +46,9 @@ class ThresholdNotifier(QObject):
         self.enabled = enabled
         self._flags: dict[str, _WindowFlags] = {}
 
-    def configure(self, *, thresholds: list[int] | None = None, enabled: bool | None = None) -> None:
+    def configure(
+        self, *, thresholds: list[int] | None = None, enabled: bool | None = None
+    ) -> None:
         if thresholds is not None:
             self.thresholds = sorted(thresholds)
             # New thresholds should be able to fire for the current window.

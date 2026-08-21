@@ -24,10 +24,11 @@ import shutil
 import time
 import urllib.error
 import urllib.request
+from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
-from typing import Callable, Iterable, Sequence
+from typing import Self
 
 # Claude Code's public OAuth client id. Confirmed against the live
 # /api/oauth/profile response, which reports it as `application.uuid`.
@@ -63,7 +64,7 @@ class RefreshFailed(CredentialsError):
 def _ms_to_dt(value: object) -> datetime | None:
     if not isinstance(value, (int, float)) or value <= 0:
         return None
-    return datetime.fromtimestamp(value / 1000.0, tz=timezone.utc)
+    return datetime.fromtimestamp(value / 1000.0, tz=UTC)
 
 
 @dataclass(frozen=True)
@@ -79,15 +80,15 @@ class Credentials:
     def expired(self, skew_seconds: int = SKEW_SECONDS) -> bool:
         if self.expires_at is None:
             return False  # no expiry recorded: assume usable, the API will tell us
-        return datetime.now(timezone.utc) >= self.expires_at - timedelta(seconds=skew_seconds)
+        return datetime.now(UTC) >= self.expires_at - timedelta(seconds=skew_seconds)
 
     @property
     def refreshable(self) -> bool:
         if not self.refresh_token:
             return False
-        if self.refresh_expires_at and datetime.now(timezone.utc) >= self.refresh_expires_at:
-            return False
-        return True
+        return not (
+            self.refresh_expires_at and datetime.now(UTC) >= self.refresh_expires_at
+        )
 
     @property
     def plan_label(self) -> str | None:
@@ -104,7 +105,7 @@ class Credentials:
         return base
 
     @staticmethod
-    def from_oauth_dict(data: dict, source: Path | None) -> "Credentials":
+    def from_oauth_dict(data: dict, source: Path | None) -> Credentials:
         return Credentials(
             access_token=str(data.get("accessToken") or ""),
             refresh_token=data.get("refreshToken") or None,
@@ -133,7 +134,7 @@ class _FileLock:
         self.path = path
         self._fd: int | None = None
 
-    def __enter__(self) -> "_FileLock":
+    def __enter__(self) -> Self:
         self.path.parent.mkdir(parents=True, exist_ok=True)
         deadline = time.time() + 10
         while True:
@@ -150,7 +151,11 @@ class _FileLock:
                     self.path.unlink(missing_ok=True)
                     continue
                 if time.time() > deadline:
-                    raise RefreshFailed("refresh lock is held by another instance")
+                    # `from None`: the FileExistsError is how the lock works, not
+                    # a failure worth chaining into the traceback.
+                    raise RefreshFailed(
+                        "refresh lock is held by another instance"
+                    ) from None
                 time.sleep(0.2)
 
     def __exit__(self, *exc) -> None:
@@ -284,7 +289,9 @@ class CredentialStore:
     def _backup(self, path: Path) -> None:
         backups = self.state_dir / "backups"
         backups.mkdir(parents=True, exist_ok=True)
-        stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
+        # Local time on purpose: this stamp is only ever read by a human
+        # scanning the backups folder for the one from "this morning".
+        stamp = datetime.now().strftime("%Y%m%d-%H%M%S")  # noqa: DTZ005
         shutil.copy2(path, backups / f"credentials-{stamp}.json")
         shutil.copy2(path, self.state_dir / "credentials.backup.json")
         stale = sorted(backups.glob("credentials-*.json"))[:-MAX_BACKUPS]

@@ -3,19 +3,19 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from datetime import datetime, timedelta, timezone
-from enum import Enum
+from datetime import UTC, datetime, timedelta
+from enum import StrEnum
 
 from ..i18n import t
 
 
-class Severity(str, Enum):
+class Severity(StrEnum):
     NORMAL = "normal"
     WARNING = "warning"
     CRITICAL = "critical"
 
 
-class ConnectionState(str, Enum):
+class ConnectionState(StrEnum):
     """What the UI should render. The bar always shows one of these."""
 
     OK = "ok"
@@ -96,7 +96,7 @@ class LimitWindow:
     def time_to_reset(self, now: datetime | None = None) -> timedelta | None:
         if self.resets_at is None:
             return None
-        now = now or datetime.now(timezone.utc)
+        now = now or datetime.now(UTC)
         return self.resets_at - now
 
     def reset_text(self, now: datetime | None = None) -> str:
@@ -123,7 +123,7 @@ class UsageSnapshot:
     seven_day: LimitWindow
     extras: tuple[LimitWindow, ...] = ()
     plan: str | None = None
-    fetched_at: datetime = field(default_factory=lambda: datetime.now(timezone.utc))
+    fetched_at: datetime = field(default_factory=lambda: datetime.now(UTC))
     state: ConnectionState = ConnectionState.OK
     error: str | None = None
 
@@ -137,9 +137,9 @@ class UsageSnapshot:
         return self.state in (ConnectionState.OK, ConnectionState.STALE)
 
     def age(self, now: datetime | None = None) -> timedelta:
-        return (now or datetime.now(timezone.utc)) - self.fetched_at
+        return (now or datetime.now(UTC)) - self.fetched_at
 
-    def with_state(self, state: ConnectionState, error: str | None = None) -> "UsageSnapshot":
+    def with_state(self, state: ConnectionState, error: str | None = None) -> UsageSnapshot:
         """Re-label an existing reading, e.g. OK -> STALE after a failed poll."""
         return UsageSnapshot(
             five_hour=self.five_hour,
@@ -153,7 +153,7 @@ class UsageSnapshot:
         )
 
     @staticmethod
-    def empty(state: ConnectionState, error: str | None = None) -> "UsageSnapshot":
+    def empty(state: ConnectionState, error: str | None = None) -> UsageSnapshot:
         """Placeholder shown before the first successful poll, or on hard failure."""
         return UsageSnapshot(
             five_hour=LimitWindow("five_hour", t("5-hour session"), 0.0),

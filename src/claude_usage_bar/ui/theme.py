@@ -38,12 +38,12 @@ class Palette:
         }[severity]
 
 
-_PANEL = dict(
-    panel_bg=QColor(28, 28, 30, 244),
-    panel_border=QColor(255, 255, 255, 28),
-    panel_text=QColor(255, 255, 255, 232),
-    panel_muted=QColor(255, 255, 255, 140),
-)
+_PANEL = {
+    "panel_bg": QColor(28, 28, 30, 244),
+    "panel_border": QColor(255, 255, 255, 28),
+    "panel_text": QColor(255, 255, 255, 232),
+    "panel_muted": QColor(255, 255, 255, 140),
+}
 
 #: Optional container drawn behind the bars so the widget reads as a deliberate
 #: chip rather than two pills floating on the taskbar. Composited over the

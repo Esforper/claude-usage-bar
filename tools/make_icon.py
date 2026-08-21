@@ -11,12 +11,16 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
-from PySide6.QtGui import QIcon, QImage  # noqa: E402
-from PySide6.QtWidgets import QApplication  # noqa: E402
+from PySide6.QtGui import QIcon, QImage
+from PySide6.QtWidgets import QApplication
 
-from claude_usage_bar.core.models import ConnectionState, LimitWindow, UsageSnapshot  # noqa: E402
-from claude_usage_bar.ui.bars import render_tray_icon  # noqa: E402
-from claude_usage_bar.ui.theme import palette  # noqa: E402
+from claude_usage_bar.core.models import (
+    ConnectionState,
+    LimitWindow,
+    UsageSnapshot,
+)
+from claude_usage_bar.ui.bars import render_tray_icon
+from claude_usage_bar.ui.theme import palette
 
 SIZES = [16, 24, 32, 48, 64, 128, 256]
 OUT = Path(__file__).resolve().parents[1] / "assets" / "app.ico"

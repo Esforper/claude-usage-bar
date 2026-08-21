@@ -6,14 +6,14 @@ told them" bookkeeping breaks, a bar sitting at 96% toasts on every poll.
 
 from __future__ import annotations
 
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 
 import pytest
 
 from claude_usage_bar.core.models import ConnectionState, LimitWindow, UsageSnapshot
 from claude_usage_bar.ui.notifier import ThresholdNotifier
 
-RESET_A = datetime(2026, 8, 21, 12, 50, tzinfo=timezone.utc)
+RESET_A = datetime(2026, 8, 21, 12, 50, tzinfo=UTC)
 RESET_B = RESET_A + timedelta(hours=5)
 
 

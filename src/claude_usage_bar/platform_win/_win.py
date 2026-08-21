@@ -4,6 +4,7 @@ ctypes narrows LPARAM/handles to 32-bit ints and 64-bit values overflow.
 
 from __future__ import annotations
 
+import contextlib
 import ctypes
 from ctypes import wintypes
 
@@ -246,14 +247,18 @@ advapi32.CredFree.argtypes = [wintypes.LPVOID]
 
 
 def set_dpi_awareness() -> None:
-    """Per-monitor DPI so taskbar coordinates are real pixels on scaled displays."""
+    """Per-monitor DPI so taskbar coordinates are real pixels on scaled displays.
+
+    Both calls are best-effort by design: shcore is absent on older Windows and
+    either call throws once DPI awareness is already set for the process. A bar
+    that refused to start over this would be worse than one drawn at the wrong
+    scale, so every failure here is swallowed on purpose.
+    """
     try:
         ctypes.WinDLL("shcore").SetProcessDpiAwareness(2)
-    except Exception:
-        try:
+    except Exception:  # noqa: BLE001 - see above; any failure falls through
+        with contextlib.suppress(Exception):
             user32.SetProcessDPIAware()
-        except Exception:
-            pass
 
 
 def get_window_long(hwnd: int, index: int) -> int:

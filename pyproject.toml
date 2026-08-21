@@ -26,7 +26,9 @@ classifiers = [
 ]
 
 [project.optional-dependencies]
-dev = ["pytest>=8", "ruff>=0.5", "pyinstaller>=6"]
+# ruff is pinned to a minor: new releases add checks inside already-selected
+# rule families, so an unpinned linter turns a green CI red without a code change.
+dev = ["pytest>=8", "ruff>=0.16,<0.17", "pyinstaller>=6"]
 
 [project.urls]
 Homepage = "https://github.com/Esforper/claude-usage-bar"
@@ -46,3 +48,31 @@ addopts = "-q"
 [tool.ruff]
 line-length = 96
 src = ["src", "tests", "tools"]
+target-version = "py311"
+
+[tool.ruff.lint]
+# Pinned explicitly on purpose. Ruff's *default* selection widens between
+# releases, so a project that relies on it lints clean locally and fails in CI
+# the day the runner picks up a newer ruff. This list is the contract.
+select = [
+    "E", "W",  # pycodestyle
+    "F",       # pyflakes
+    "I",       # import sorting
+    "UP",      # pyupgrade
+    "B",       # bugbear
+    "SIM",     # simplify
+    "C4",      # comprehensions
+    "DTZ",     # naive datetimes
+    "PYI",     # typing idioms
+    "BLE",     # blind except - deliberate in a few places, each with a reason
+    "RUF",     # ruff-specific
+]
+ignore = [
+    # The Turkish catalogue is full of "ı", which ruff reads as a homoglyph of
+    # "i". In a bilingual source file that is the point, not a typo.
+    "RUF001", "RUF002", "RUF003",
+]
+
+[tool.ruff.lint.per-file-ignores]
+# The spike is a throwaway experiment kept as evidence, not shipped code.
+"tools/spike_embed.py" = ["BLE001"]

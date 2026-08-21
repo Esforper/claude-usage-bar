@@ -10,7 +10,7 @@ import ctypes
 import json
 import logging
 
-from ._win import CREDENTIAL, CRED_TYPE_GENERIC, advapi32
+from ._win import CRED_TYPE_GENERIC, CREDENTIAL, advapi32
 
 log = logging.getLogger(__name__)
 

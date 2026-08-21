@@ -7,7 +7,6 @@ appear and disappear as the API starts or stops reporting them.
 
 from __future__ import annotations
 
-
 from PySide6.QtCore import QPoint, QRect, QRectF, Qt, Signal
 from PySide6.QtGui import QFont, QPainter, QPainterPath
 from PySide6.QtWidgets import (
@@ -67,7 +66,7 @@ class _LimitRow(QWidget):
         self._palette = palette
         self.update()
 
-    def paintEvent(self, event) -> None:  # noqa: N802
+    def paintEvent(self, event) -> None:
         pal = self._palette
         painter = QPainter(self)
         painter.setRenderHint(QPainter.RenderHint.Antialiasing, True)
@@ -218,7 +217,7 @@ class DetailPanel(QWidget):
         self.show()
         self.raise_()
 
-    def paintEvent(self, event) -> None:  # noqa: N802
+    def paintEvent(self, event) -> None:
         painter = QPainter(self)
         painter.setRenderHint(QPainter.RenderHint.Antialiasing, True)
         path = QPainterPath()

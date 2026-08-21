@@ -90,7 +90,7 @@ class _PollTask(QRunnable):
         except UsageError as exc:
             log.warning("could not parse the usage response: %s", exc)
             return PollResult(None, ConnectionState.STALE, str(exc))
-        except Exception as exc:  # noqa: BLE001 - a poll must never kill the app
+        except Exception as exc:
             log.exception("unexpected poll error")
             return PollResult(None, ConnectionState.STALE, str(exc))
 

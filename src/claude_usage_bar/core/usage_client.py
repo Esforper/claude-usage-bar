@@ -11,7 +11,7 @@ from __future__ import annotations
 import json
 import urllib.error
 import urllib.request
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 from ..i18n import t
 from .models import ConnectionState, LimitWindow, UsageSnapshot
@@ -60,7 +60,7 @@ def _parse_time(value: object) -> datetime | None:
         parsed = datetime.fromisoformat(value.replace("Z", "+00:00"))
     except ValueError:
         return None
-    return parsed if parsed.tzinfo else parsed.replace(tzinfo=timezone.utc)
+    return parsed if parsed.tzinfo else parsed.replace(tzinfo=UTC)
 
 
 def _percent(value: object) -> float | None:
@@ -118,7 +118,9 @@ def _scoped_windows(payload: dict) -> list[LimitWindow]:
         if percent is None or percent <= 0:
             continue  # a 0% scoped window is noise, not information
         scope = entry.get("scope") or {}
-        model = (scope.get("model") or {}).get("display_name") if isinstance(scope, dict) else None
+        model = None
+        if isinstance(scope, dict):
+            model = (scope.get("model") or {}).get("display_name")
         out.append(
             LimitWindow(
                 key=f"weekly_scoped:{model or 'other'}",
@@ -156,7 +158,7 @@ def parse_snapshot(payload: dict, plan: str | None = None) -> UsageSnapshot:
         seven_day=seven,
         extras=tuple(extras),
         plan=plan,
-        fetched_at=datetime.now(timezone.utc),
+        fetched_at=datetime.now(UTC),
         state=ConnectionState.OK,
     )
 

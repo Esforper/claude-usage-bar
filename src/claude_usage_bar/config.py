@@ -77,7 +77,7 @@ class Config:
     #: True disables our token renewal entirely. See core/credentials.py.
     read_only_credentials: bool = False
 
-    def clamp(self) -> "Config":
+    def clamp(self) -> Config:
         self.poll_interval_sec = max(15, min(600, int(self.poll_interval_sec)))
         self.bar_width = max(120, min(600, int(self.bar_width)))
         self.bar_height = max(24, min(80, int(self.bar_height)))
@@ -99,7 +99,7 @@ class Config:
         return self
 
     @classmethod
-    def load(cls, path: Path | None = None) -> "Config":
+    def load(cls, path: Path | None = None) -> Config:
         path = path or config_path()
         if not path.exists():
             return cls()
