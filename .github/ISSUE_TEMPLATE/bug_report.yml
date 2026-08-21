@@ -1,0 +1,49 @@
+name: Bug report
+description: Something is wrong with the bar
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Before filing: run `python -m claude_usage_bar --diagnose` and paste the
+        output below. It answers most of the questions this form would ask.
+
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: What you expected, and what you got instead.
+    validations:
+      required: true
+
+  - type: textarea
+    id: diagnose
+    attributes:
+      label: --diagnose output
+      description: "`python -m claude_usage_bar --diagnose`"
+      render: text
+    validations:
+      required: true
+
+  - type: input
+    id: windows
+    attributes:
+      label: Windows build
+      description: "`winver`, e.g. 11 24H2 (26200)"
+    validations:
+      required: true
+
+  - type: input
+    id: display
+    attributes:
+      label: Display scale and taskbar
+      description: "e.g. 1920x1080 at 150%, taskbar at the bottom, auto-hide off"
+
+  - type: textarea
+    id: log
+    attributes:
+      label: Log
+      description: |
+        The tail of `%APPDATA%\ClaudeUsageBar\logs\app.log`. No token values are
+        logged, but file paths and expiry timestamps are - redact as you see fit.
+      render: text

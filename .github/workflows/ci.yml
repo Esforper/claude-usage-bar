@@ -1,0 +1,62 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    # Windows only on purpose: platform_win/ is ctypes against user32 and
+    # shell32, and the layout tests assert Windows 11 taskbar geometry.
+    runs-on: windows-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.11", "3.13"]
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+          cache: pip
+
+      - name: Install
+        run: pip install -e ".[dev]"
+
+      - name: Lint
+        run: python -m ruff check src tests
+
+      # conftest.py sets QT_QPA_PLATFORM=offscreen, so the Qt tests need no
+      # desktop session on the runner.
+      - name: Test
+        run: python -m pytest -q
+
+  build:
+    needs: test
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+          cache: pip
+
+      - name: Install
+        run: pip install -e ".[dev]"
+
+      - name: Build
+        run: powershell -ExecutionPolicy Bypass -File build.ps1
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ClaudeUsageBar
+          path: dist/ClaudeUsageBar
+          retention-days: 14

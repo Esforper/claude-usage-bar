@@ -1,0 +1,33 @@
+{
+  "_comment": "Shape change drill: the typed blocks are gone and only limits[] remains, plus a per-model window that is actually in use.",
+  "some_future_field": { "we": "do not know this" },
+  "limits": [
+    {
+      "kind": "session",
+      "group": "session",
+      "percent": 91,
+      "severity": "critical",
+      "resets_at": "2026-08-21T12:50:00+00:00",
+      "scope": null,
+      "is_active": true
+    },
+    {
+      "kind": "weekly_all",
+      "group": "weekly",
+      "percent": 64,
+      "severity": "warning",
+      "resets_at": "2026-08-24T20:00:00+00:00",
+      "scope": null,
+      "is_active": true
+    },
+    {
+      "kind": "weekly_scoped",
+      "group": "weekly",
+      "percent": 22,
+      "severity": "normal",
+      "resets_at": "2026-08-24T20:00:00+00:00",
+      "scope": { "model": { "id": null, "display_name": "Opus" }, "surface": null },
+      "is_active": true
+    }
+  ]
+}
