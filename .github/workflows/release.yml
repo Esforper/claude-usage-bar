@@ -1,0 +1,90 @@
+name: Release
+
+# Tag-driven: `git tag v1.1.0 && git push --tags` publishes a release.
+#
+# The point of building here rather than uploading a local build is provenance.
+# The exe is unsigned - nobody is paying for a code-signing certificate for a
+# hobby tool - so "it was built by this public workflow, from this tag, and here
+# is its SHA-256" is the only trust story on offer. Keep it true: never attach a
+# binary that did not come out of this job.
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Existing tag to build and release"
+        required: true
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: windows-latest
+
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.tag || github.ref }}
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+          cache: pip
+
+      - name: Install
+        run: pip install -e ".[dev]"
+
+      # build.ps1 runs ruff and the test suite before PyInstaller, so a broken
+      # tag fails here instead of shipping.
+      - name: Build
+        run: powershell -ExecutionPolicy Bypass -File build.ps1
+
+      - name: Package
+        shell: pwsh
+        run: |
+          $tag = "${{ inputs.tag || github.ref_name }}"
+          $zip = "ClaudeUsageBar-$tag-win64.zip"
+          Compress-Archive -Path dist\ClaudeUsageBar\* -DestinationPath $zip
+          $hash = (Get-FileHash $zip -Algorithm SHA256).Hash.ToLower()
+          "$hash  $zip" | Out-File -FilePath "$zip.sha256" -Encoding ascii
+          "ZIP=$zip"   | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          "SHA=$hash"  | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+
+      - name: Publish
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $tag = "${{ inputs.tag || github.ref_name }}"
+          $run = "$env:GITHUB_SERVER_URL/$env:GITHUB_REPOSITORY/actions/runs/$env:GITHUB_RUN_ID"
+          # [string] cast first: [char] * int is not a defined operation.
+          $fence = [string][char]0x60 * 3
+          # Built as an array rather than a here-string: a PowerShell here-string
+          # has to close at column 0, which a YAML block scalar cannot express.
+          $notes = @(
+            "### Install",
+            "",
+            "Download ``$env:ZIP``, unzip it anywhere, run ``ClaudeUsageBar.exe``.",
+            "To start it at logon, run ``install.ps1`` from the source tree instead.",
+            "",
+            "Windows SmartScreen will warn about an unknown publisher: the exe is",
+            "unsigned. Verify it against the build rather than trusting the warning -",
+            "this archive was built by [this workflow run]($run) straight from tag",
+            "``$tag``.",
+            "",
+            "$fence",
+            "SHA-256  $env:SHA",
+            "$fence",
+            "",
+            "${fence}powershell",  # not $fence + "..." - "," binds tighter than "+"
+            "Get-FileHash .\$env:ZIP -Algorithm SHA256",
+            "$fence",
+            "",
+            "Requires Windows 11 and Claude Code signed in on the same machine."
+          ) -join "`n"
+
+          $notes | Out-File -FilePath notes.md -Encoding utf8
+          gh release create $tag $env:ZIP "$env:ZIP.sha256" --title $tag --notes-file notes.md --generate-notes

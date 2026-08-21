@@ -29,8 +29,27 @@ tried](#embedding-in-the-taskbar-three-measured-approaches).
 
 ## Install
 
+### Download
+
+Grab the latest zip from [Releases](../../releases), unzip it anywhere and run
+`ClaudeUsageBar.exe`. Nothing to install, no admin rights.
+
+**Windows will warn you about an unknown publisher.** The exe is unsigned — this
+is a hobby project and a code-signing certificate costs more per year than the
+project is worth. Rather than asking you to click through the warning on faith,
+every release is built by a [public workflow](.github/workflows/release.yml)
+straight from its tag, and ships with the SHA-256 of the archive. Check it:
+
 ```powershell
-# Build and install (recommended)
+Get-FileHash .\ClaudeUsageBar-v1.1.0-win64.zip -Algorithm SHA256
+```
+
+If that hash does not match the one in the release notes, do not run it.
+
+### Build it yourself
+
+```powershell
+# Build and install to %LOCALAPPDATA%, with a logon entry
 powershell -ExecutionPolicy Bypass -File build.ps1
 powershell -ExecutionPolicy Bypass -File install.ps1
 
@@ -39,6 +58,7 @@ pip install PySide6
 python run_bar.pyw
 ```
 
+The downloaded zip runs from wherever you unzip it and does not start at logon.
 `install.ps1` copies the built app to `%LOCALAPPDATA%\Programs\ClaudeUsageBar`
 and points the logon entry there, so moving the project folder later does not
 break the install. Built size: **~118 MB on disk**, **~52 MB private working
@@ -47,6 +67,17 @@ libraries).
 
 Uninstall: `powershell -ExecutionPolicy Bypass -File uninstall.ps1`
 (`-Purge` also deletes settings and logs).
+
+### Or don't install it yourself
+
+Paste this repo's URL into a Claude Code session you trust and ask it to set the
+bar up. Everything it needs is right here: two PowerShell scripts, no admin
+rights, and a `--diagnose` flag so it can check its own work. Fitting, for a tool
+whose entire job is telling you how much Claude you have left. 🙂
+
+It will need your OK for two things — downloading PySide6 and PyInstaller, and
+writing the logon entry — so read [Privacy and credentials](#privacy-and-credentials)
+before you let any agent install anything that touches your tokens.
 
 ## Settings
 
