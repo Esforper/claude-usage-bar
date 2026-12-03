@@ -15,9 +15,13 @@ tried](#embedding-in-the-taskbar-three-measured-approaches).
 - **Does not guess** the quota — reads the real percentage from Anthropic's own endpoint
 - **No setup** if you are signed in to Claude Code on this PC; it finds the token itself
 - Starts at logon, sits in the background, no admin rights needed
-- Right-click: minimise to tray, refresh, settings, quit
+- Right-click: minimise to tray, refresh, pick the account to show, settings, quit
 - Hover: exact percentages and reset countdowns
-- Click: detail panel, including the per-model breakdown
+- Click: detail panel, including the per-model breakdown and an **All accounts** button
+- **Several Claude accounts**: every account you `claude /login` with is
+  remembered; see them side by side and switch Claude Code between them
+  ([Multiple accounts](#multiple-accounts))
+- Start Menu and desktop shortcuts, so it is in the Windows app list
 - Threshold notifications, **off by default**
 - English and Turkish, switchable in settings
 
@@ -59,14 +63,16 @@ python run_bar.pyw
 ```
 
 The downloaded zip runs from wherever you unzip it and does not start at logon.
-`install.ps1` copies the built app to `%LOCALAPPDATA%\Programs\ClaudeUsageBar`
-and points the logon entry there, so moving the project folder later does not
-break the install. Built size: **~118 MB on disk**, **~52 MB private working
+`install.ps1` copies the built app to `%LOCALAPPDATA%\Programs\ClaudeUsageBar`,
+points the logon entry there, and adds **Start Menu** and **desktop** shortcuts
+(the Start Menu one is what puts it in Windows' app list and search), so moving
+the project folder later does not break the install. Built size: **~118 MB on disk**, **~52 MB private working
 set** while running (Task Manager shows ~210 MB; the difference is shared Qt
 libraries).
 
-Uninstall: `powershell -ExecutionPolicy Bypass -File uninstall.ps1`
-(`-Purge` also deletes settings and logs).
+Uninstall: `powershell -ExecutionPolicy Bypass -File uninstall.ps1` removes the
+app, the logon entry and both shortcuts (`-Purge` also deletes settings, logs
+and saved accounts).
 
 ### Or don't install it yourself
 
@@ -94,6 +100,7 @@ Right-click the bar or the tray icon → **Settings**. Everything also lives in
 | `poll_interval_sec` | 15–600 | 60 |
 | `notify_enabled` / `notify_thresholds` | bool / percent list | off / 80, 95 |
 | `read_only_credentials` | bool | off |
+| `display_account` | saved account id, or `""` to follow Claude Code | `""` |
 
 **Bar background.** `panel` draws a rounded chip behind the bars, sized from the
 canvas edges so it fills the taskbar's height rather than floating in the middle
@@ -106,6 +113,47 @@ catalogue on top of it in [`i18n.py`](src/claude_usage_bar/i18n.py). Log files
 stay English whatever the setting says — they are read by whoever is debugging,
 not by whoever is using the bar. Adding a language is one dict; see
 [Contributing](#contributing).
+
+## Multiple accounts
+
+**Adding one.** Sign in from a terminal with `claude /login`. The bar notices
+the new session in `.credentials.json`, asks Anthropic whose it is, and saves a
+copy under `%APPDATA%\ClaudeUsageBar\accounts\`. Do it once per account; the
+next `/login` replaces Claude Code's session, but the bar keeps the earlier one.
+
+**Seeing them.** Click the bar → **All accounts**, or right-click →
+**Account → Accounts…**. Every saved account gets a row with its plan, 5-hour
+and weekly usage and reset times. Two badges show which account Claude Code is
+signed in with (*Active in Claude Code*) and which one the bar shows (*On the
+bar*). Usage is fetched when the window opens and on **Refresh now**, not
+continuously, to stay clear of the endpoint's rate limit.
+
+**Showing one on the bar.** **Show on bar** in the window, or right-click →
+**Account**. *Active account (Claude Code)* follows whatever Claude Code is
+signed in with; picking a specific account pins it.
+
+**Switching Claude Code.** **Make active** writes that account's session into
+`.credentials.json`, after saving the outgoing account's newest tokens and
+backing the file up; `mcpOAuth` and every other key are left alone. Claude
+Code sessions already open in a terminal keep the old account until they
+restart, so if any are running you choose:
+
+| Choice | What happens |
+|---|---|
+| Switch now | Switches; the open sessions carry on with the old account |
+| Close sessions and switch | Force-closes terminal `claude.exe` processes, then switches |
+| Switch when they end | Checks every 5 s and switches once none are left (can be cancelled) |
+| Cancel | Nothing changes |
+
+Only terminal sessions count. The Claude desktop app, and the Claude Code it
+runs for its own sessions, sign in on their own and are never closed. A pending
+switch is forgotten if the bar restarts.
+
+**Who renews which token.** The active account's saved copy is only a mirror:
+its live token is the one in `.credentials.json`, and renewing it through the
+copy as well would rotate the refresh token out from under Claude Code. Every
+other account exists only in its copy, so the bar is its sole owner and renews
+it itself.
 
 ## Troubleshooting
 
@@ -123,7 +171,13 @@ as `python -m claude_usage_bar`.
 
 If the bar disappears, it has most likely fallen back to floating mode — the log
 says so. If token renewal ever goes wrong, `python run_bar.pyw --restore-creds`
-puts the backup back.
+puts the backup back. Every failed fetch is logged once with its reason (rate
+limited, token expired, offline), and again when it recovers.
+
+**The numbers don't match the Claude app.** The bar shows the account in
+`.credentials.json` — whoever you last ran `claude /login` as — which need not
+be the account the desktop app is signed in with. The detail panel names the
+account; open **All accounts** to see the others.
 
 ## Privacy and credentials
 
@@ -131,13 +185,19 @@ This app touches your Claude OAuth token. In full:
 
 - It reads Claude Code's token from `~/.claude/.credentials.json`, falling back
   to Windows Credential Manager.
-- It calls exactly two endpoints, both Anthropic's:
-  `api.anthropic.com/api/oauth/usage` to read the quota, and
-  `console.anthropic.com/v1/oauth/token` to renew the token when it has to.
-- **No telemetry, no analytics, no third-party host, ever.** Those two URLs are
-  the only ones in the source.
-- Nothing is sent anywhere else and nothing is stored beyond your settings, the
-  log, and a backup of the credentials file it is about to rewrite.
+- It calls exactly three endpoints, all Anthropic's:
+  `api.anthropic.com/api/oauth/usage` to read the quota,
+  `api.anthropic.com/api/oauth/profile` once per new login to learn whose
+  account it is, and `console.anthropic.com/v1/oauth/token` to renew a token
+  when it has to.
+- **No telemetry, no analytics, no third-party host, ever.** Those three URLs
+  are the only ones in the source.
+- Nothing is sent anywhere else. What it stores: your settings, the log,
+  backups of the credentials file it is about to rewrite, and — for
+  [multiple accounts](#multiple-accounts) — a copy of each account's session in
+  `%APPDATA%\ClaudeUsageBar\accounts\`. Those copies are live Claude tokens;
+  treat that folder like `.credentials.json` itself. **Remove** in the accounts
+  window deletes one.
 
 **Read-only mode** (Settings → Account and startup) disables token renewal
 entirely. See [Token renewal](#token-renewal-and-why-it-is-so-careful) for why
@@ -170,12 +230,16 @@ again. The protocol makes that practically impossible:
 
 1. Only step in when the token has under 2 minutes left
 2. Take a file lock, then **re-read** — Claude Code may have just renewed it
-3. If any `claude.exe` is running, **do nothing**; leave renewal to it. It is the
-   only other actor, so standing aside removes the race entirely
-4. If we are alone: back up, POST, atomically swap the file — every other key,
-   `mcpOAuth` included, is preserved
+3. If Claude Code is running, **wait**; leave renewal to it. The Claude desktop
+   app is also `claude.exe` but never renews this token, so it is told apart by
+   its install path and does not count
+4. An idle Claude Code session never renews either, so the wait is capped: once
+   the token has been dead for **10 minutes**, nobody is renewing it and doing
+   it ourselves can no longer race anyone
+5. Back up, POST, atomically swap the file — every other key, `mcpOAuth`
+   included, is preserved
 
-**Read-only mode** disables step 4 outright.
+**Read-only mode** disables step 5 outright.
 
 ### Embedding in the taskbar: three measured approaches
 
@@ -216,8 +280,14 @@ The canvas stays two logical pixels clear of the taskbar's top and bottom edge
 owns, so a canvas as tall as the taskbar lands its first row on the shell's own
 1px separator and wipes it out for exactly the width of the bar.
 
-**Floating mode** is always ready: a vertical taskbar, no room, a future Windows
-change, or three failed embeds switch to it automatically. There the window uses
+**Floating mode** is always ready: a vertical taskbar, no room, three failed
+embeds, or a shell that refuses the child window outright (`CreateWindowExW`
+fails with access denied) switch to it automatically. A refused child is not
+retried — retrying every watchdog tick used to rebuild the window and flip its
+size, which showed as the bar jumping around. The floating window is top-most
+and sits in the taskbar's free strip, the same slot embedded mode uses, re-raised
+each tick so clicking the taskbar does not bury it; with a vertical or
+auto-hidden taskbar it sits just above the taskbar instead. It uses
 `UpdateLayeredWindow` and gets real per-pixel alpha.
 
 ### Why the "service" is not a service
@@ -234,25 +304,26 @@ src/claude_usage_bar/
 ├─ core/             no Qt, no Win32 - testable against fixtures
 │  ├─ models.py         UsageSnapshot, LimitWindow, Severity
 │  ├─ credentials.py    reading + cooperative renewal
+│  ├─ accounts.py       saved accounts, mirroring, switching Claude Code
 │  ├─ usage_client.py   endpoint + forgiving parser
 │  └─ poller.py         scheduling, backoff, last-good data
 ├─ platform_win/     Win32 - no UI logic
 │  ├─ taskbar.py        Shell_TrayWnd geometry, slot computation
 │  ├─ child_canvas.py   raw HWND, QImage blit
 │  ├─ embed.py          placement, watchdog, demotion to floating
-│  ├─ processes.py      is Claude Code running
+│  ├─ processes.py      Claude Code vs desktop app, terminal sessions
 │  ├─ autostart.py      logon entry
 │  └─ singleton.py      single-instance lock
 └─ ui/               widgets and drawing
    ├─ theme.py  bars.py  presenter.py
    ├─ tooltip.py  detail_panel.py  tray.py
-   └─ notifier.py  settings_dialog.py
+   └─ notifier.py  settings_dialog.py  accounts_dialog.py
 ```
 
 ## Tests
 
 ```powershell
-python -m pytest                        # 103 tests
+python -m pytest                        # 109 tests
 python -m ruff check src tests tools
 python tools/spike_embed.py             # taskbar embedding proof, needs a live desktop
 powershell -File tools/grab_taskbar.ps1 shot.png -Above 2

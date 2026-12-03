@@ -128,6 +128,7 @@ _TURKISH = {
     # -- accounts ----------------------------------------------------------
     "Account": "Hesap",
     "Accounts…": "Hesaplar…",
+    "All accounts": "Tüm hesaplar",
     "Active account (Claude Code)": "Aktif hesap (Claude Code)",
     "Claude Usage Bar - Accounts": "Claude Usage Bar - Hesaplar",
     "Active in Claude Code": "Claude Code'da aktif",

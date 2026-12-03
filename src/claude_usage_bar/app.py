@@ -167,6 +167,7 @@ class ClaudeUsageBarApp(QObject):
 
         self.panel.refresh_requested.connect(self.poller.refresh_now)
         self.panel.settings_requested.connect(self._open_settings)
+        self.panel.accounts_requested.connect(self._open_accounts)
 
         self.tray.refresh_requested.connect(self.poller.refresh_now)
         self.tray.toggle_bar_requested.connect(self._toggle_bar)

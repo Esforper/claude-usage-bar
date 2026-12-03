@@ -107,6 +107,7 @@ class _LimitRow(QWidget):
 class DetailPanel(QWidget):
     refresh_requested = Signal()
     settings_requested = Signal()
+    accounts_requested = Signal()
 
     def __init__(self, palette: Palette, parent: QWidget | None = None) -> None:
         super().__init__(parent)
@@ -149,9 +150,19 @@ class DetailPanel(QWidget):
         buttons.addWidget(self._settings)
         layout.addLayout(buttons)
 
+        # Full width under the pair: the way into every other account's numbers.
+        self._accounts = QPushButton(t("All accounts"))
+        self._accounts.setStyleSheet(BUTTON_STYLE)
+        self._accounts.clicked.connect(self._on_accounts)
+        layout.addWidget(self._accounts)
+
     def _on_settings(self) -> None:
         self.hide()
         self.settings_requested.emit()
+
+    def _on_accounts(self) -> None:
+        self.hide()
+        self.accounts_requested.emit()
 
     # -------------------------------------------------------------------- data
 
@@ -166,6 +177,7 @@ class DetailPanel(QWidget):
         self._title.setText(t("Claude usage"))
         self._refresh.setText(t("Refresh now"))
         self._settings.setText(t("Settings"))
+        self._accounts.setText(t("All accounts"))
         self.update()
 
     def set_snapshot(self, snapshot: UsageSnapshot) -> None:
