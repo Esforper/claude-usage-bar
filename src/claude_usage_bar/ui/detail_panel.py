@@ -112,6 +112,7 @@ class DetailPanel(QWidget):
         super().__init__(parent)
         self._palette = palette
         self._rows: list[_LimitRow] = []
+        self._account: str | None = None
 
         self.setWindowFlags(
             Qt.WindowType.Popup | Qt.WindowType.FramelessWindowHint
@@ -190,8 +191,14 @@ class DetailPanel(QWidget):
         self.adjustSize()
         self.setFixedWidth(WIDTH)
 
+    def set_account(self, email: str | None) -> None:
+        """Which account the numbers belong to, once there is more than one."""
+        self._account = email
+
     def _footer_text(self, snapshot: UsageSnapshot) -> str:
         parts: list[str] = []
+        if self._account:
+            parts.append(self._account)
         if snapshot.plan:
             parts.append(snapshot.plan)
         if snapshot.state is ConnectionState.OK:

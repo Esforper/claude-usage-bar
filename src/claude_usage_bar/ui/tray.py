@@ -34,6 +34,8 @@ class TrayIcon(QObject):
     mode_selected = Signal(str)  # "embedded" | "floating"
     width_selected = Signal(int)
     autostart_toggled = Signal(bool)
+    account_selected = Signal(str)  # account id, "" for "follow Claude Code"
+    accounts_requested = Signal()
     activated = Signal()
 
     def __init__(
@@ -58,6 +60,8 @@ class TrayIcon(QObject):
         self._embed_mode = embed_mode
         self._bar_width = bar_width
         self._autostart = autostart
+        self._accounts: list[tuple[str, str]] = []
+        self._display_account = ""
 
         self._menu = QMenu()
         self._build_menu(embed_mode, bar_width, autostart)
@@ -102,6 +106,9 @@ class TrayIcon(QObject):
             self._width_group.addAction(action)
             width_menu.addAction(action)
 
+        self._account_menu = menu.addMenu(t("Account"))
+        self._fill_account_menu()
+
         menu.addSeparator()
         act_settings = QAction(t("Settings…"), menu)
         act_settings.triggered.connect(self.settings_requested.emit)
@@ -117,6 +124,32 @@ class TrayIcon(QObject):
         act_quit.triggered.connect(self.quit_requested.emit)
         menu.addAction(act_quit)
         self._act_toggle.setText(t("Show bar") if self._bar_hidden else t("Minimise to tray"))
+
+    def _fill_account_menu(self) -> None:
+        """'Active account' follows Claude Code; each saved account pins one."""
+        menu = self._account_menu
+        menu.clear()
+        group = QActionGroup(menu)
+        group.setExclusive(True)
+        choices = [("", t("Active account (Claude Code)")), *self._accounts]
+        for account_id, label in choices:
+            action = QAction(label, menu, checkable=True)
+            action.setChecked(account_id == self._display_account)
+            action.triggered.connect(
+                lambda _checked, v=account_id: self.account_selected.emit(v)
+            )
+            group.addAction(action)
+            menu.addAction(action)
+        menu.addSeparator()
+        act_accounts = QAction(t("Accounts…"), menu)
+        act_accounts.triggered.connect(self.accounts_requested.emit)
+        menu.addAction(act_accounts)
+
+    def set_accounts(self, accounts: list[tuple[str, str]], display_account: str) -> None:
+        """`accounts` is (id, email) for every saved account."""
+        self._accounts = list(accounts)
+        self._display_account = display_account
+        self._fill_account_menu()
 
     @property
     def menu(self) -> QMenu:

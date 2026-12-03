@@ -44,6 +44,25 @@ New-Item -ItemType Directory -Path $installDir -Force | Out-Null
 Copy-Item (Join-Path $source "*") $installDir -Recurse -Force
 Write-Host "Kuruldu: $installDir" -ForegroundColor Green
 
+# A Start Menu shortcut is what puts the bar in Windows' app list and search;
+# the desktop one is for launching it by hand. GetFolderPath follows a desktop
+# that OneDrive has moved, which a hard-coded %USERPROFILE%\Desktop would not.
+$shell = New-Object -ComObject WScript.Shell
+$shortcutDirs = @(
+    (Join-Path $env:APPDATA "Microsoft\Windows\Start Menu\Programs"),
+    [Environment]::GetFolderPath("Desktop")
+)
+foreach ($dir in $shortcutDirs) {
+    $shortcutPath = Join-Path $dir "Claude Usage Bar.lnk"
+    $shortcut = $shell.CreateShortcut($shortcutPath)
+    $shortcut.TargetPath = $installedExe
+    $shortcut.WorkingDirectory = $installDir
+    $shortcut.IconLocation = "$installedExe,0"
+    $shortcut.Description = "Claude usage on the taskbar"
+    $shortcut.Save()
+    Write-Host "Kisayol eklendi: $shortcutPath" -ForegroundColor Green
+}
+
 if (-not $NoAutostart) {
     $runKey = "HKCU:\Software\Microsoft\Windows\CurrentVersion\Run"
     New-Item -Path $runKey -Force | Out-Null

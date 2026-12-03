@@ -13,6 +13,18 @@ Write-Host "Otomatik baslatma kaldirildi." -ForegroundColor Green
 
 schtasks /Delete /TN ClaudeUsageBar /F 2>$null | Out-Null
 
+$shortcutDirs = @(
+    (Join-Path $env:APPDATA "Microsoft\Windows\Start Menu\Programs"),
+    [Environment]::GetFolderPath("Desktop")
+)
+foreach ($dir in $shortcutDirs) {
+    $shortcutPath = Join-Path $dir "Claude Usage Bar.lnk"
+    if (Test-Path $shortcutPath) {
+        Remove-Item $shortcutPath -Force
+        Write-Host "Kisayol kaldirildi: $shortcutPath" -ForegroundColor Green
+    }
+}
+
 # Two shapes to stop: the built exe, and - when running from source - a pythonw
 # process that is only identifiable by run_bar.pyw on its command line.
 Get-Process ClaudeUsageBar -ErrorAction SilentlyContinue | Stop-Process -Force

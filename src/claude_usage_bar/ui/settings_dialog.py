@@ -234,6 +234,7 @@ class SettingsDialog(QDialog):
             notify_enabled=self._notify_enabled.isChecked(),
             notify_thresholds=self._parse_thresholds(),
             read_only_credentials=self._read_only.isChecked(),
+            display_account=self._config.display_account,
         ).clamp()
 
         self.settings_applied.emit(config)

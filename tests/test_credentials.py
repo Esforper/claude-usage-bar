@@ -93,8 +93,9 @@ def test_fresh_token_is_returned_untouched(store_factory):
 
 
 def test_never_renews_while_claude_code_is_running(store_factory, monkeypatch):
-    """The whole race-avoidance strategy in one test."""
-    store, path = store_factory(expires_in_ms=-HOUR_MS, peer=True)
+    """The whole race-avoidance strategy in one test: just past expiry, a
+    running Claude Code is the one expected to renew."""
+    store, path = store_factory(expires_in_ms=-60 * 1000, peer=True)
     before = path.read_text(encoding="utf-8")
 
     def explode(*args, **kwargs):
@@ -107,6 +108,22 @@ def test_never_renews_while_claude_code_is_running(store_factory, monkeypatch):
 
     assert excinfo.value.peer_active is True
     assert path.read_text(encoding="utf-8") == before
+
+
+def test_takes_over_once_an_idle_claude_code_lets_the_token_stay_dead(
+    store_factory, monkeypatch
+):
+    """An idle session never renews; waiting on it forever left the bar blank."""
+    store, _ = store_factory(
+        expires_in_ms=-(creds_mod.PEER_GRACE_SECONDS + 60) * 1000, peer=True
+    )
+    monkeypatch.setattr(
+        creds_mod,
+        "_post_refresh",
+        lambda token, **kw: {"access_token": "access-2", "expires_in": 3600},
+    )
+
+    assert store.ensure_fresh().access_token == "access-2"
 
 
 def test_read_only_mode_never_renews(store_factory, monkeypatch):

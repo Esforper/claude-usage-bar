@@ -77,6 +77,10 @@ class Config:
     #: True disables our token renewal entirely. See core/credentials.py.
     read_only_credentials: bool = False
 
+    #: Saved account whose usage the bar shows; "" follows whichever account
+    #: Claude Code is signed in with. See core/accounts.py.
+    display_account: str = ""
+
     def clamp(self) -> Config:
         self.poll_interval_sec = max(15, min(600, int(self.poll_interval_sec)))
         self.bar_width = max(120, min(600, int(self.bar_width)))
@@ -96,6 +100,7 @@ class Config:
             {int(v) for v in self.notify_thresholds if 1 <= int(v) <= 100}
         )
         self.notify_thresholds = thresholds or [80, 95]
+        self.display_account = str(self.display_account or "")
         return self
 
     @classmethod

@@ -6,9 +6,10 @@ EMBEDDED  a WS_CHILD of Shell_TrayWnd. Inherits the taskbar's own behaviour -
           because a child window simply moves and hides with its parent.
           It cannot blend with the taskbar's composited background, so the
           background colour is sampled from the taskbar and repainted.
-FLOATING  a layered top-level window above the taskbar, with real per-pixel
-          alpha. Used when embedding is impossible (vertical taskbar, no room,
-          a future shell change) or when the user asks for it.
+FLOATING  a layered top-most window with real per-pixel alpha, laid over the
+          taskbar's free strip (or above it when the taskbar is vertical, full
+          or auto-hidden). Used when embedding is impossible (the shell refuses
+          a foreign child, vertical taskbar, no room) or when the user asks.
 
 Being seen comes from WS_EX_LAYERED, not from z-order - see `child_canvas`. So
 a sibling drawing above us is nudged back down and otherwise ignored; only
@@ -75,6 +76,7 @@ class EmbedController(QObject):
         self._painted: tuple[int, int] | None = None
         self._taskbar_hwnd = 0
         self._last_slot: Slot | None = None
+        self._float_geometry: tuple[int, int, int, int] | None = None
         self._lost_parent = 0
         self._demoted = False
         self._ticks = 0
@@ -177,7 +179,14 @@ class EmbedController(QObject):
                     info.hwnd, slot.child_x, slot.child_y, slot.width, slot.height
                 )
             except OSError as exc:
-                log.warning("could not create the embedded window: %s", exc)
+                # Typically ERROR_ACCESS_DENIED (5): this shell refuses foreign
+                # children outright, and retrying will not change its mind.
+                # Without demoting here the floating watchdog would retry every
+                # tick, rebuilding the window and flipping its size each time.
+                log.warning(
+                    "could not create the embedded window, staying floating: %s", exc
+                )
+                self._demoted = True
                 return False
             self._last_slot = slot
 
@@ -225,12 +234,21 @@ class EmbedController(QObject):
                 self.background_changed.emit(None)  # layered: real alpha
 
         self.canvas.set_geometry(x, y, width, height)
+        self._float_geometry = (x, y, width, height)
         self._taskbar_hwnd = info.hwnd if info else 0
         self._last_slot = None
         self._set_mode(EmbedMode.FLOATING)
 
     def _floating_geometry(self, info: TaskbarInfo | None) -> tuple[int, int, int, int]:
-        # Nothing constrains a floating window, so it gets the size it asked for.
+        # On a visible horizontal taskbar, sit inside it in the same slot the
+        # embedded mode would use; the window is top-most and re-raised by the
+        # watchdog, so it stays drawn over the taskbar's free strip.
+        if info is not None and info.is_horizontal and self._taskbar_on_screen(info):
+            slot = self._slot_for(info)  # also announces the shrunk painted size
+            if slot is not None:
+                return slot.screen_x, slot.screen_y, slot.width, slot.height
+
+        # Otherwise nothing constrains the window, so it gets the size it asked for.
         self._set_painted(self.bar_width, self.bar_height)
         width = round(self.bar_width * self.scale)
         height = round(self.bar_height * self.scale)
@@ -247,6 +265,12 @@ class EmbedController(QObject):
         screen_w = user32.GetSystemMetrics(0)
         screen_h = user32.GetSystemMetrics(1)
         return screen_w - width - margin, screen_h - height - margin - 60, width, height
+
+    @staticmethod
+    def _taskbar_on_screen(info: TaskbarInfo) -> bool:
+        """False while an auto-hidden taskbar is tucked away below the screen."""
+        screen_h = user32.GetSystemMetrics(1)  # primary monitor, physical pixels
+        return info.top >= 0 and info.bottom <= screen_h + 1 and info.height > 8
 
     # ---------------------------------------------------------------- watchdog
 
@@ -321,8 +345,14 @@ class EmbedController(QObject):
             return
 
         info = find_taskbar()
-        x, y, width, height = self._floating_geometry(info)
-        self.canvas.set_geometry(x, y, width, height)
+        geometry = self._floating_geometry(info)
+        if geometry != self._float_geometry:
+            self._float_geometry = geometry
+            self.canvas.set_geometry(*geometry)
+        else:
+            # Clicking the taskbar brings it above us; take the top back without
+            # re-blitting an unchanged frame every tick.
+            self.canvas.raise_to_top()
 
         # Recover automatically if embedding became possible again.
         if self.preferred is EmbedMode.EMBEDDED and not self._demoted:

@@ -15,20 +15,26 @@ import logging
 import sys
 
 from PySide6.QtCore import QFileSystemWatcher, QObject, QPoint, QRect, QTimer
-from PySide6.QtWidgets import QApplication
+from PySide6.QtWidgets import QApplication, QMessageBox
 
 from .config import Config, state_dir
-from .core.credentials import CredentialStore
+from .core.accounts import AccountStore
+from .core.credentials import CredentialsError, CredentialStore
 from .core.models import ConnectionState, UsageSnapshot
 from .core.poller import UsagePoller
-from .i18n import set_language
+from .i18n import set_language, t
 from .platform_win import autostart, credential_manager
 from .platform_win._win import set_dpi_awareness
 from .platform_win.child_canvas import ChildCanvas
 from .platform_win.embed import EmbedController, EmbedMode
-from .platform_win.processes import is_claude_code_running
+from .platform_win.processes import (
+    close_terminal_sessions,
+    is_claude_code_running,
+    terminal_session_pids,
+)
 from .platform_win.singleton import SingleInstance
 from .ui import theme
+from .ui.accounts_dialog import AccountsDialog
 from .ui.detail_panel import DetailPanel
 from .ui.notifier import ThresholdNotifier
 from .ui.presenter import BarPresenter
@@ -41,6 +47,7 @@ log = logging.getLogger(__name__)
 
 HOVER_DELAY_MS = 400
 CLOCK_TICK_MS = 1000
+SWITCH_CHECK_MS = 5000
 
 
 class ClaudeUsageBarApp(QObject):
@@ -65,8 +72,22 @@ class ClaudeUsageBarApp(QObject):
             is_peer_active=is_claude_code_running,
             read_only=self.config.read_only_credentials,
         )
+        self.accounts = AccountStore(self.state_dir / "accounts", self.store)
+        # Up front, so the first poll already knows which saved copy is only a
+        # mirror of Claude Code's session and must not be renewed directly.
+        try:
+            self.accounts.sync_active()
+        except Exception:
+            log.exception("could not read the saved accounts")
+        self._known_active = self.accounts.active_id
+        self._pending_switch: str | None = None
+        self._accounts_dialog: AccountsDialog | None = None
+
         self.poller = UsagePoller(
-            self.store, interval_seconds=self.config.poll_interval_sec, parent=self
+            self.accounts.store_for(self.config.display_account),
+            interval_seconds=self.config.poll_interval_sec,
+            before_poll=self.accounts.sync_active,
+            parent=self,
         )
 
         self._build_ui()
@@ -76,6 +97,11 @@ class ClaudeUsageBarApp(QObject):
         self._clock = QTimer(self)
         self._clock.setInterval(CLOCK_TICK_MS)
         self._clock.timeout.connect(self._tick_clock)
+
+        self._switch_timer = QTimer(self)
+        self._switch_timer.setInterval(SWITCH_CHECK_MS)
+        self._switch_timer.timeout.connect(self._check_pending_switch)
+        self._update_account_ui()
 
     # -------------------------------------------------------------------- setup
 
@@ -149,6 +175,8 @@ class ClaudeUsageBarApp(QObject):
         self.tray.mode_selected.connect(self._on_mode_selected)
         self.tray.width_selected.connect(self._on_width_selected)
         self.tray.autostart_toggled.connect(autostart.set_enabled)
+        self.tray.account_selected.connect(self._show_account)
+        self.tray.accounts_requested.connect(self._open_accounts)
         self.tray.activated.connect(self._on_bar_clicked)
 
     def _watch_credentials(self) -> None:
@@ -202,6 +230,16 @@ class ClaudeUsageBarApp(QObject):
             snapshot.seven_day.percent,
             f" ({snapshot.error})" if snapshot.error else "",
         )
+        if self.accounts.active_id != self._known_active:
+            # A `claude /login` landed: the mirror/owner roles moved with it.
+            log.info("Claude Code account changed")
+            self._known_active = self.accounts.active_id
+            self.poller.set_store(self.accounts.store_for(self.config.display_account))
+            self._update_account_ui()
+        displayed = self._displayed_id()
+        if self._accounts_dialog is not None and displayed:
+            self._accounts_dialog.set_usage(displayed, snapshot)
+
         self.presenter.set_snapshot(snapshot)
         self.tray.update_snapshot(snapshot)
         self.notifier.check(snapshot)
@@ -340,6 +378,138 @@ class ClaudeUsageBarApp(QObject):
         self.tray.set_width(config.bar_width)
         self._apply_geometry()
         self.poller.refresh_now()
+
+    # ---------------------------------------------------------------- accounts
+
+    def _displayed_id(self) -> str | None:
+        """The account on the bar: the pinned one, else Claude Code's own."""
+        return self.config.display_account or self.accounts.active_id
+
+    def _update_account_ui(self) -> None:
+        accounts = self.accounts.list()
+        self.tray.set_accounts(
+            [(a.id, a.email) for a in accounts], self.config.display_account
+        )
+        shown = next((a for a in accounts if a.id == self._displayed_id()), None)
+        self.panel.set_account(shown.email if shown else None)
+        if self._accounts_dialog is not None:
+            pending = self.accounts.get(self._pending_switch) if self._pending_switch else None
+            self._accounts_dialog.set_accounts(
+                accounts,
+                active_id=self.accounts.active_id,
+                display_id=self._displayed_id(),
+                pending_email=pending.email if pending else None,
+            )
+
+    def _show_account(self, account_id: str) -> None:
+        self.config.display_account = account_id
+        self.config.save()
+        self.poller.set_store(self.accounts.store_for(account_id))
+        self._update_account_ui()
+
+    def _open_accounts(self) -> None:
+        self.tooltip.hide()
+        self.panel.hide()
+        dialog = self._accounts_dialog
+        if dialog is None:
+            dialog = AccountsDialog(self.accounts.store_for)
+            dialog.show_on_bar_requested.connect(self._show_account)
+            dialog.make_active_requested.connect(self._on_make_active)
+            dialog.remove_requested.connect(self._on_remove_account)
+            dialog.cancel_pending_requested.connect(self._cancel_pending_switch)
+            self._accounts_dialog = dialog
+        self._update_account_ui()
+        snapshot = self.poller.last_snapshot
+        displayed = self._displayed_id()
+        if snapshot is not None and displayed:
+            dialog.set_usage(displayed, snapshot)
+        dialog.refresh_usage()
+        dialog.show()
+        dialog.raise_()
+        dialog.activateWindow()
+
+    def _on_make_active(self, account_id: str) -> None:
+        sessions = terminal_session_pids()
+        if not sessions:
+            self._switch_account(account_id)
+            return
+
+        box = QMessageBox(self._accounts_dialog)
+        box.setWindowTitle(t("Switching account"))
+        box.setText(
+            t(
+                "{n} Claude Code session(s) are open in a terminal. They keep using the\n"
+                "old account until they are restarted.",
+                n=len(sessions),
+            )
+        )
+        now = box.addButton(t("Switch now"), QMessageBox.ButtonRole.AcceptRole)
+        roles = QMessageBox.ButtonRole
+        close = box.addButton(t("Close sessions and switch"), roles.DestructiveRole)
+        wait = box.addButton(t("Switch when they end"), roles.ActionRole)
+        box.addButton(t("Cancel"), QMessageBox.ButtonRole.RejectRole)
+        box.exec()
+
+        clicked = box.clickedButton()
+        if clicked is now:
+            self._switch_account(account_id)
+        elif clicked is close:
+            close_terminal_sessions()
+            self._switch_account(account_id)
+        elif clicked is wait:
+            self._pending_switch = account_id
+            self._switch_timer.start()
+            self._update_account_ui()
+
+    def _check_pending_switch(self) -> None:
+        if self._pending_switch is None:
+            self._switch_timer.stop()
+            return
+        if not terminal_session_pids():
+            account_id, self._pending_switch = self._pending_switch, None
+            self._switch_timer.stop()
+            self._switch_account(account_id)
+
+    def _cancel_pending_switch(self) -> None:
+        self._pending_switch = None
+        self._switch_timer.stop()
+        self._update_account_ui()
+
+    def _switch_account(self, account_id: str) -> None:
+        account = self.accounts.get(account_id)
+        try:
+            self.accounts.make_active(account_id)
+        except CredentialsError as exc:
+            log.warning("account switch failed: %s", exc)
+            message = t("Could not switch account: {error}", error=exc)
+            self.tray.notify("Claude Usage Bar", message)
+            self._update_account_ui()
+            return
+        self._known_active = self.accounts.active_id
+        self.poller.set_store(self.accounts.store_for(self.config.display_account))
+        self._update_account_ui()
+        if account is not None:
+            message = t("Claude Code is now signed in as {email}.", email=account.email)
+            self.tray.notify("Claude Usage Bar", message)
+
+    def _on_remove_account(self, account_id: str) -> None:
+        account = self.accounts.get(account_id)
+        if account is None:
+            return
+        question = t("Remove {email} from the bar?", email=account.email)
+        answer = QMessageBox.question(self._accounts_dialog, t("Remove"), question)
+        if answer != QMessageBox.StandardButton.Yes:
+            return
+        try:
+            self.accounts.remove(account_id)
+        except CredentialsError as exc:
+            log.warning("could not remove account: %s", exc)
+            return
+        if self.config.display_account == account_id:
+            self._show_account("")
+        if self._pending_switch == account_id:
+            self._cancel_pending_switch()
+        self._update_account_ui()
 
     def _retranslate(self) -> None:
         """Rebuild everything holding text that was translated when it was made.

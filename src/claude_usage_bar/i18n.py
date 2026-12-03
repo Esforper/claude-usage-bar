@@ -125,6 +125,47 @@ _TURKISH = {
         "token süresi dolarsa bar, siz Claude Code'u açana kadar bekler."
     ),
     "Changing the language takes effect immediately.": "Dil değişikliği anında uygulanır.",
+    # -- accounts ----------------------------------------------------------
+    "Account": "Hesap",
+    "Accounts…": "Hesaplar…",
+    "Active account (Claude Code)": "Aktif hesap (Claude Code)",
+    "Claude Usage Bar - Accounts": "Claude Usage Bar - Hesaplar",
+    "Active in Claude Code": "Claude Code'da aktif",
+    "On the bar": "Çubukta",
+    "Show on bar": "Çubukta göster",
+    "Make active": "Aktif yap",
+    "Remove": "Kaldır",
+    "Close": "Kapat",
+    "loading…": "yükleniyor…",
+    (
+        "Accounts are added when you run `claude /login` in a terminal.\n"
+        "Making an account active signs the terminal Claude Code in with it."
+    ): (
+        "Hesaplar, terminalde `claude /login` yaptığında eklenir.\n"
+        "Bir hesabı aktif yapmak terminaldeki Claude Code'u o hesaba geçirir."
+    ),
+    "No saved accounts yet. Run `claude /login` once.": (
+        "Henüz kayıtlı hesap yok. Bir kez `claude /login` çalıştır."
+    ),
+    "Switching account": "Hesap değiştiriliyor",
+    (
+        "{n} Claude Code session(s) are open in a terminal. They keep using the\n"
+        "old account until they are restarted."
+    ): (
+        "Terminalde açık {n} Claude Code oturumu var. Bunlar yeniden\n"
+        "başlatılana kadar eski hesabı kullanmaya devam eder."
+    ),
+    "Switch now": "Şimdi geç",
+    "Close sessions and switch": "Oturumları kapat ve geç",
+    "Switch when they end": "Oturumlar bitince geç",
+    "Cancel": "Vazgeç",
+    "Waiting for terminal sessions to end, then switching to {email}.": (
+        "Terminal oturumlarının bitmesi bekleniyor, sonra {email} hesabına geçilecek."
+    ),
+    "Cancel pending switch": "Bekleyen geçişi iptal et",
+    "Claude Code is now signed in as {email}.": "Claude Code artık {email} hesabında.",
+    "Could not switch account: {error}": "Hesap değiştirilemedi: {error}",
+    "Remove {email} from the bar?": "{email} çubuktan kaldırılsın mı?",
 }
 
 _CATALOGUES = {"en": _ENGLISH, "tr": _TURKISH}

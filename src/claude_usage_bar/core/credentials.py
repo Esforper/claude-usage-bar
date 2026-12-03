@@ -8,8 +8,9 @@ impossible:
 
   1. Only act when the access token is within `SKEW` seconds of expiry.
   2. Take a file lock, then re-read - Claude Code may have just renewed it.
-  3. If any Claude Code process is alive, do nothing and let it renew.
-     It is the only other actor, so stepping aside removes the race entirely.
+  3. If any Claude Code process is alive, do nothing and let it renew - for
+     up to `PEER_GRACE_SECONDS` past expiry. An idle session never renews, and
+     a token that has stayed dead that long is one nobody is renewing.
   4. Otherwise we are alone: back up, POST, and swap the file atomically,
      preserving every other key in it (mcpOAuth and friends).
 
@@ -37,6 +38,8 @@ TOKEN_URL = "https://console.anthropic.com/v1/oauth/token"
 
 OAUTH_KEY = "claudeAiOauth"
 SKEW_SECONDS = 120
+#: How long past expiry we keep waiting for a running Claude Code to renew.
+PEER_GRACE_SECONDS = 600
 LOCK_STALE_SECONDS = 60
 MAX_BACKUPS = 5
 
@@ -233,9 +236,9 @@ class CredentialStore:
         if self.read_only:
             raise TokenExpired("token expired (read-only mode)")
 
-        if self.is_peer_active():
-            # Claude Code is running and renews proactively. Stepping aside here
-            # is what makes the whole protocol race-free.
+        if self.is_peer_active() and not self._peer_grace_over(creds):
+            # Claude Code is running and renews when it is next used. Stepping
+            # aside here is what keeps the protocol race-free.
             raise TokenExpired(
                 "token expired, waiting for Claude Code to renew it",
                 peer_active=True,
@@ -248,12 +251,22 @@ class CredentialStore:
             creds = self.load()  # someone may have renewed while we waited
             if not creds.expired():
                 return creds
-            if self.is_peer_active():
+            if self.is_peer_active() and not self._peer_grace_over(creds):
                 raise TokenExpired(
                     "token expired, waiting for Claude Code to renew it",
                     peer_active=True,
                 )
             return self._refresh_locked(creds)
+
+    @staticmethod
+    def _peer_grace_over(creds: Credentials) -> bool:
+        """An idle Claude Code session never renews, so waiting on it forever
+        leaves the bar blank. Once the token has been dead for a while nobody is
+        renewing it, and doing it ourselves can no longer race anyone."""
+        if creds.expires_at is None:
+            return False
+        dead_for = (datetime.now(UTC) - creds.expires_at).total_seconds()
+        return dead_for >= PEER_GRACE_SECONDS
 
     def _refresh_locked(self, creds: Credentials) -> Credentials:
         assert creds.refresh_token
@@ -285,6 +298,10 @@ class CredentialStore:
         if refreshed.expired():
             raise RefreshFailed("the token still looks expired after renewal")
         return refreshed
+
+    def backup_now(self, path: Path) -> None:
+        """Keep a copy before someone else (an account switch) rewrites the file."""
+        self._backup(path)
 
     def _backup(self, path: Path) -> None:
         backups = self.state_dir / "backups"
