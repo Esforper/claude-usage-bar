@@ -45,7 +45,7 @@ FOOTER_STYLE = "color: rgba(255,255,255,0.55); font-size: 11px;"
 TITLE_STYLE = "color: rgba(255,255,255,0.95); font-size: 13px; font-weight: 600;"
 
 
-class _LimitRow(QWidget):
+class LimitRow(QWidget):
     """Label + percent on one line, bar under it, reset time below."""
 
     def __init__(self, palette: Palette, parent: QWidget | None = None) -> None:
@@ -88,8 +88,16 @@ class _LimitRow(QWidget):
         )
 
         color = pal.disabled if self._greyed else pal.for_severity(self._window.severity)
+        elapsed = self._window.elapsed_fraction() if self._has_data else None
         bars.render_mini_bars(
-            painter, QRectF(0, 22, width, 7), self._window.fraction, color, pal.track, 7
+            painter,
+            QRectF(0, 22, width, 7),
+            self._window.fraction,
+            color,
+            pal.track,
+            7,
+            marker=elapsed,
+            marker_color=pal.panel_text,
         )
 
         painter.setFont(bars.ui_font(10))
@@ -101,6 +109,13 @@ class _LimitRow(QWidget):
             if self._has_data
             else "veri bekleniyor",
         )
+        where = self._window.elapsed_text() if self._has_data else None
+        if where:
+            painter.drawText(
+                QRectF(0, 32, width, 14),
+                Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter,
+                t("now: {where}", where=where),
+            )
         painter.end()
 
 
@@ -112,7 +127,7 @@ class DetailPanel(QWidget):
     def __init__(self, palette: Palette, parent: QWidget | None = None) -> None:
         super().__init__(parent)
         self._palette = palette
-        self._rows: list[_LimitRow] = []
+        self._rows: list[LimitRow] = []
         self._account: str | None = None
 
         self.setWindowFlags(
@@ -188,7 +203,7 @@ class DetailPanel(QWidget):
         )
 
         while len(self._rows) < len(windows):
-            row = _LimitRow(self._palette, self)
+            row = LimitRow(self._palette, self)
             self._rows.append(row)
             self._rows_layout.addWidget(row)
         for index, row in enumerate(self._rows):
@@ -213,10 +228,10 @@ class DetailPanel(QWidget):
             parts.append(self._account)
         if snapshot.plan:
             parts.append(snapshot.plan)
-        if snapshot.state is ConnectionState.OK:
-            parts.append(t("updated {age}", age=humanize_age(snapshot.age())))
-        else:
+        if snapshot.state is not ConnectionState.OK:
             parts.append(snapshot.error or snapshot.state.value)
+        if snapshot.has_data:
+            parts.append(t("updated {age}", age=humanize_age(snapshot.age())))
         return "  ·  ".join(parts)
 
     # ------------------------------------------------------------------ layout

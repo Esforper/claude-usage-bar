@@ -15,6 +15,7 @@ from dataclasses import dataclass
 
 from PySide6.QtCore import QObject, QRunnable, QThreadPool, QTimer, Signal
 
+from ..i18n import t
 from .credentials import (
     CredentialsError,
     CredentialStore,
@@ -37,6 +38,9 @@ log = logging.getLogger(__name__)
 MAX_BACKOFF_SECONDS = 300.0
 IDLE_INTERVAL_SECONDS = 300.0
 JITTER_RATIO = 0.1
+#: How far a 429 may stretch the interval, and how fast it relaxes again.
+MAX_PENALTY_SECONDS = 240.0
+PENALTY_DECAY_SECONDS = 10.0
 
 
 @dataclass
@@ -48,6 +52,7 @@ class PollResult:
     #: Which store the result came from; a reading for an account the user has
     #: just switched away from must not land on the bar.
     generation: int = 0
+    rate_limited: bool = False
 
 
 class _TaskSignals(QObject):
@@ -108,7 +113,9 @@ def poll_once(store: CredentialStore) -> PollResult:
     except AuthError as exc:
         return PollResult(None, ConnectionState.AUTH_EXPIRED, str(exc))
     except RateLimited as exc:
-        return PollResult(None, ConnectionState.OFFLINE, str(exc), exc.retry_after)
+        return PollResult(
+            None, ConnectionState.OFFLINE, str(exc), exc.retry_after, rate_limited=True
+        )
     except NetworkError as exc:
         return PollResult(None, ConnectionState.OFFLINE, str(exc))
     except UsageError as exc:
@@ -141,6 +148,7 @@ class UsagePoller(QObject):
         self._failures = 0
         self._in_flight = False
         self._generation = 0
+        self._penalty = 0.0
         self._task: PollTask | None = None  # keeps the signal object alive
         self._last_good: UsageSnapshot | None = None
         self._last_problem: tuple[ConnectionState, str | None] | None = None
@@ -186,6 +194,14 @@ class UsagePoller(QObject):
         self._task = task
         self._pool.start(task)
 
+    def seed(self, snapshot: UsageSnapshot | None) -> None:
+        """Show a saved reading until the first fresh one arrives, so the bar
+        never sits on "waiting for data" while the endpoint answers 429."""
+        if snapshot is None or self._last_good is not None:
+            return
+        self._last_good = snapshot
+        self.snapshot_ready.emit(snapshot)
+
     def set_store(self, store: CredentialStore) -> None:
         """Show another account. Its numbers start from scratch, never from the
         previous account's last reading."""
@@ -206,6 +222,15 @@ class UsagePoller(QObject):
         if result.generation != self._generation:
             self.refresh_now()  # answered for the account we just left
             return
+
+        if result.rate_limited:
+            # The endpoint is telling us the pace is too high: slow down for a
+            # while instead of knocking at the same rate and losing every other
+            # reading to a 429.
+            self._penalty = min(self._penalty + self.base_interval, MAX_PENALTY_SECONDS)
+            log.info("rate limited, polling every %.0fs for now", self._interval())
+        elif result.state is ConnectionState.OK:
+            self._penalty = max(0.0, self._penalty - PENALTY_DECAY_SECONDS)
 
         if result.state is ConnectionState.OK and result.snapshot is not None:
             if self._failures:
@@ -230,19 +255,26 @@ class UsagePoller(QObject):
         """Keep showing the last numbers when we can, dimmed rather than blank."""
         hard = result.state in (ConnectionState.NO_CREDENTIALS, ConnectionState.AUTH_EXPIRED)
         if self._last_good is not None and not hard:
-            return self._last_good.with_state(ConnectionState.STALE, result.error)
+            # A passing hiccup (429, network blip): the numbers are still good,
+            # say so plainly. The log has the technical reason.
+            return self._last_good.with_state(ConnectionState.STALE, t("last known values"))
         if self._last_good is not None:
             return self._last_good.with_state(result.state, result.error)
         return UsageSnapshot.empty(result.state, result.error)
 
+    def _interval(self) -> float:
+        """The configured interval, stretched while the endpoint rate-limits us."""
+        return self.base_interval + self._penalty
+
     def _reschedule(self, retry_after: float | None = None) -> None:
+        interval = self._interval()
         if self._idle:
-            delay = IDLE_INTERVAL_SECONDS
+            delay = max(IDLE_INTERVAL_SECONDS, interval)
         elif retry_after:
-            delay = max(retry_after, self.base_interval)
+            delay = max(retry_after, interval)
         elif self._failures:
-            delay = min(self.base_interval * (2 ** min(self._failures, 5)), MAX_BACKOFF_SECONDS)
+            delay = min(interval * (2 ** min(self._failures, 5)), MAX_BACKOFF_SECONDS)
         else:
-            delay = self.base_interval
+            delay = interval
         delay *= 1.0 + random.uniform(-JITTER_RATIO, JITTER_RATIO)
         self._timer.start(int(delay * 1000))

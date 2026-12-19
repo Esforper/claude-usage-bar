@@ -19,7 +19,7 @@ from .theme import WIDTH_PRESETS, Palette
 #: Kept as English source strings and passed through `t()` at render time - the
 #: module is imported before the configured language has been applied.
 STATE_HINTS = {
-    ConnectionState.STALE: "no connection - previous values",
+    ConnectionState.STALE: "last known values",
     ConnectionState.OFFLINE: "offline",
     ConnectionState.AUTH_EXPIRED: "session waiting to be renewed",
     ConnectionState.NO_CREDENTIALS: "sign in with Claude Code",
@@ -36,6 +36,8 @@ class TrayIcon(QObject):
     autostart_toggled = Signal(bool)
     account_selected = Signal(str)  # account id, "" for "follow Claude Code"
     accounts_requested = Signal()
+    add_account_requested = Signal()
+    desktop_requested = Signal(str)  # account id to switch Claude Desktop to
     activated = Signal()
 
     def __init__(
@@ -62,6 +64,7 @@ class TrayIcon(QObject):
         self._autostart = autostart
         self._accounts: list[tuple[str, str]] = []
         self._display_account = ""
+        self._desktop_account = ""
 
         self._menu = QMenu()
         self._build_menu(embed_mode, bar_width, autostart)
@@ -107,6 +110,7 @@ class TrayIcon(QObject):
             width_menu.addAction(action)
 
         self._account_menu = menu.addMenu(t("Account"))
+        self._desktop_menu = menu.addMenu(t("Claude Desktop (Ctrl+Alt+F8)"))
         self._fill_account_menu()
 
         menu.addSeparator()
@@ -141,14 +145,36 @@ class TrayIcon(QObject):
             group.addAction(action)
             menu.addAction(action)
         menu.addSeparator()
+        act_add = QAction(t("Add account…"), menu)
+        act_add.triggered.connect(self.add_account_requested.emit)
+        menu.addAction(act_add)
         act_accounts = QAction(t("Accounts…"), menu)
         act_accounts.triggered.connect(self.accounts_requested.emit)
         menu.addAction(act_accounts)
+        self._fill_desktop_menu()
 
-    def set_accounts(self, accounts: list[tuple[str, str]], display_account: str) -> None:
+    def _fill_desktop_menu(self) -> None:
+        """Switch Claude Desktop to an account; the tick marks the one it is on."""
+        menu = self._desktop_menu
+        menu.clear()
+        group = QActionGroup(menu)
+        group.setExclusive(True)
+        for account_id, label in self._accounts:
+            action = QAction(label, menu, checkable=True)
+            action.setChecked(account_id == self._desktop_account)
+            group.addAction(action)
+            action.triggered.connect(
+                lambda _checked=False, v=account_id: self.desktop_requested.emit(v)
+            )
+            menu.addAction(action)
+
+    def set_accounts(
+        self, accounts: list[tuple[str, str]], display_account: str, desktop_account: str = ""
+    ) -> None:
         """`accounts` is (id, email) for every saved account."""
         self._accounts = list(accounts)
         self._display_account = display_account
+        self._desktop_account = desktop_account
         self._fill_account_menu()
 
     @property

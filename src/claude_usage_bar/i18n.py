@@ -61,6 +61,9 @@ _TURKISH = {
     "Apps": "Uygulamalar",
     "no reset info": "sıfırlanma bilgisi yok",
     "resets: {when}": "sıfırlanma: {when}",
+    "now: {where}": "şu an: {where}",
+    "{elapsed} / 5h": "{elapsed} / 5 sa",
+    "day {n}/7": "gün {n}/7",
     "waiting for data": "veri bekleniyor",
     "updated {age}": "güncellendi: {age}",
     # -- connection states -------------------------------------------------
@@ -129,6 +132,7 @@ _TURKISH = {
     "Account": "Hesap",
     "Accounts…": "Hesaplar…",
     "All accounts": "Tüm hesaplar",
+    "last known values": "son bilinen değerler",
     "Active account (Claude Code)": "Aktif hesap (Claude Code)",
     "Claude Usage Bar - Accounts": "Claude Usage Bar - Hesaplar",
     "Active in Claude Code": "Claude Code'da aktif",
@@ -136,25 +140,62 @@ _TURKISH = {
     "Show on bar": "Çubukta göster",
     "Make active": "Aktif yap",
     "Remove": "Kaldır",
+    "Switch Claude Desktop": "Claude Desktop'u geçir",
+    "In Claude Desktop": "Claude Desktop'ta",
+    "Claude Desktop is now on {email}.": "Claude Desktop artık {email} hesabında.",
+    "Could not switch Claude Desktop: {error}": "Claude Desktop geçirilemedi: {error}",
+    "Switch Claude Desktop to {email}?": "Claude Desktop {email} hesabına geçirilsin mi?",
+    "Claude Desktop will close and open again as this account.":
+        "Claude Desktop kapanır ve bu hesapla yeniden açılır.",
+    "{n} Claude Code session(s) running in Claude Desktop will stop.":
+        "Claude Desktop'ta çalışan {n} Claude Code oturumu durur.",
+    "First time for this account: Claude opens signed out. Sign in once with {email}.":
+        "Bu hesap için ilk kez: Claude girişsiz açılır. {email} ile bir kez giriş yap.",
+    "Never use Log out inside Claude: it ends that account's saved sign-in.":
+        "Claude içinde asla Çıkış yap kullanma: o hesabın kayıtlı girişini bitirir.",
+    "Which account is Claude Desktop signed in with now?":
+        "Claude Desktop şu an hangi hesapla giriş yapmış?",
+    "Switching Claude Desktop…": "Claude Desktop geçiriliyor…",
+    "Claude Desktop (Ctrl+Alt+F8)": "Claude Desktop (Ctrl+Alt+F8)",
+    "Add account…": "Hesap ekle…",
+    (
+        "A Claude Code sign-in window opened. Open its link in a private browser\n"
+        "window, sign in with the account to add, and paste the code back."
+    ): (
+        "Bir Claude Code giriş penceresi açıldı. Bağlantısını tarayıcıda gizli\n"
+        "pencerede aç, eklenecek hesapla giriş yap ve kodu geri yapıştır."
+    ),
+    "Added {email}.": "{email} eklendi.",
+    "{email} is already the active account.": "{email} zaten aktif hesap.",
+    "Could not add the account: {error}": "Hesap eklenemedi: {error}",
+    "A sign-in is already open.": "Zaten açık bir giriş penceresi var.",
+    "Claude Desktop": "Claude Desktop",
+    "Could not open Claude Desktop: {error}": "Claude Desktop açılamadı: {error}",
     "Close": "Kapat",
     "loading…": "yükleniyor…",
     (
-        "Accounts are added when you run `claude /login` in a terminal.\n"
-        "Making an account active signs the terminal Claude Code in with it."
+        "Add account… signs in without touching the session Claude Code is using.\n"
+        "Making an account active signs the terminal Claude Code in with it.\n"
+        "Switch Claude Desktop closes the desktop app and reopens it as that account;\n"
+        "the first time, sign in there once. Never use Log out inside Claude."
     ): (
-        "Hesaplar, terminalde `claude /login` yaptığında eklenir.\n"
-        "Bir hesabı aktif yapmak terminaldeki Claude Code'u o hesaba geçirir."
+        "Hesap ekle…, Claude Code'un kullandığı oturuma dokunmadan giriş yapar.\n"
+        "Bir hesabı aktif yapmak terminaldeki Claude Code'u o hesaba geçirir.\n"
+        "Claude Desktop'u geçir, masaüstü uygulamasını kapatıp o hesapla yeniden açar;\n"
+        "ilk seferde orada bir kez giriş yap. Claude içinde asla Çıkış yap kullanma."
     ),
     "No saved accounts yet. Run `claude /login` once.": (
         "Henüz kayıtlı hesap yok. Bir kez `claude /login` çalıştır."
     ),
     "Switching account": "Hesap değiştiriliyor",
     (
-        "{n} Claude Code session(s) are open in a terminal. They keep using the\n"
-        "old account until they are restarted."
+        "{n} Claude Code session(s) are open in a terminal. They move to the new\n"
+        "account on their next message, and Claude Code may pause them with\n"
+        "\"This session belongs to another account\" until you answer."
     ): (
-        "Terminalde açık {n} Claude Code oturumu var. Bunlar yeniden\n"
-        "başlatılana kadar eski hesabı kullanmaya devam eder."
+        "Terminalde açık {n} Claude Code oturumu var. Bunlar bir sonraki mesajda\n"
+        "yeni hesaba geçer. Claude Code, siz cevap verene kadar onları\n"
+        "\"This session belongs to another account\" uyarısıyla durdurabilir."
     ),
     "Switch now": "Şimdi geç",
     "Close sessions and switch": "Oturumları kapat ve geç",

@@ -93,6 +93,40 @@ class LimitWindow:
         """Percent clamped to 0..1 for drawing."""
         return max(0.0, min(1.0, self.percent / 100.0))
 
+    @property
+    def length(self) -> timedelta | None:
+        """How long the window runs: 5 hours, or a week for every 7-day window."""
+        if self.key == "five_hour":
+            return timedelta(hours=5)
+        if self.key.startswith("seven_day"):
+            return timedelta(days=7)
+        return None
+
+    def elapsed_fraction(self, now: datetime | None = None) -> float | None:
+        """How far through the window we are, 0..1; None without a reset time.
+
+        Drawn as a marker on the bar, as Claude's own usage page does: usage to
+        the right of the marker is running ahead of an even pace.
+        """
+        length = self.length
+        if self.resets_at is None or length is None:
+            return None
+        now = now or datetime.now(UTC)
+        start = self.resets_at - length
+        return max(0.0, min(1.0, (now - start) / length))
+
+    def elapsed_text(self, now: datetime | None = None) -> str | None:
+        """'53m / 5h' for the 5-hour window, 'day 5/7' for a weekly one."""
+        fraction = self.elapsed_fraction(now)
+        length = self.length
+        if fraction is None or length is None:
+            return None
+        if length <= timedelta(hours=5):
+            elapsed = humanize_delta(length * fraction) if fraction > 0 else "0"
+            return t("{elapsed} / 5h", elapsed=elapsed)
+        day = min(7, int(fraction * 7) + 1)
+        return t("day {n}/7", n=day)
+
     def time_to_reset(self, now: datetime | None = None) -> timedelta | None:
         if self.resets_at is None:
             return None
@@ -113,6 +147,32 @@ class LimitWindow:
             day = t(_WEEKDAY_KEYS[local.weekday()])
             return f"{day} {clock} · {humanize_delta(delta)}"
         return f"{humanize_delta(delta)} · {clock}"
+
+    def to_dict(self) -> dict:
+        return {
+            "key": self.key,
+            "label": self.label,
+            "percent": self.percent,
+            "resets_at": self.resets_at.isoformat() if self.resets_at else None,
+            "is_active": self.is_active,
+        }
+
+    @staticmethod
+    def from_dict(data: dict) -> LimitWindow:
+        resets = data.get("resets_at")
+        return LimitWindow(
+            key=str(data["key"]),
+            label=str(data["label"]),
+            percent=float(data["percent"]),
+            resets_at=datetime.fromisoformat(resets) if resets else None,
+            is_active=bool(data.get("is_active")),
+        )
+
+    def rolled_over(self, now: datetime) -> LimitWindow:
+        """A window whose reset has passed has started over at zero."""
+        if self.resets_at is None or self.resets_at > now:
+            return self
+        return LimitWindow(self.key, self.label, 0.0, None, self.is_active)
 
 
 @dataclass(frozen=True)
@@ -151,6 +211,38 @@ class UsageSnapshot:
             error=error,
             has_data=self.has_data,
         )
+
+    # ------------------------------------------------------------ persistence
+
+    def to_dict(self) -> dict:
+        return {
+            "five_hour": self.five_hour.to_dict(),
+            "seven_day": self.seven_day.to_dict(),
+            "extras": [w.to_dict() for w in self.extras],
+            "plan": self.plan,
+            "fetched_at": self.fetched_at.isoformat(),
+        }
+
+    @staticmethod
+    def from_cache(data: dict, now: datetime | None = None) -> UsageSnapshot | None:
+        """A saved reading, brought forward: windows that have reset since are
+        zero again. Marked STALE so the bar dims it until a fresh one lands.
+        None if the data is unreadable - a cache must never break startup."""
+        now = now or datetime.now(UTC)
+        try:
+            return UsageSnapshot(
+                five_hour=LimitWindow.from_dict(data["five_hour"]).rolled_over(now),
+                seven_day=LimitWindow.from_dict(data["seven_day"]).rolled_over(now),
+                extras=tuple(
+                    LimitWindow.from_dict(w).rolled_over(now) for w in data.get("extras", [])
+                ),
+                plan=data.get("plan"),
+                fetched_at=datetime.fromisoformat(data["fetched_at"]),
+                state=ConnectionState.STALE,
+                error=t("last known values"),
+            )
+        except (KeyError, TypeError, ValueError):
+            return None
 
     @staticmethod
     def empty(state: ConnectionState, error: str | None = None) -> UsageSnapshot:

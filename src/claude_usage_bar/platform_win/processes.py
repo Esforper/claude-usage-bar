@@ -38,8 +38,12 @@ CLAUDE_PROCESS_NAMES = {"claude.exe"}
 #: install under WindowsApps and the Squirrel install under AnthropicClaude.
 DESKTOP_APP_MARKERS = ("\\windowsapps\\claude_", "\\anthropicclaude\\")
 
-#: Where the desktop app keeps the Claude Code binaries it runs itself.
-DESKTOP_SESSION_MARKER = "\\roaming\\claude\\claude-code\\"
+#: Where the desktop app keeps the Claude Code binaries it runs itself: its
+#: classic data folder, and `%LOCALAPPDATA%\\Claude-Data` of newer builds.
+DESKTOP_SESSION_MARKERS = (
+    "\\roaming\\claude\\claude-code\\",
+    "\\claude-data\\",
+)
 
 _CACHE_SECONDS = 2.0
 _cache: tuple[float, bool] | None = None
@@ -87,10 +91,33 @@ def _claude_pids() -> list[int]:
     return pids
 
 
+def claude_processes() -> list[tuple[int, str | None]]:
+    """Every `claude.exe` with its image path (None when unreadable)."""
+    return [(pid, _image_path(pid)) for pid in _claude_pids()]
+
+
+def terminate(pids: list[int]) -> int:
+    """Force-close these processes. Returns how many were closed."""
+    closed = 0
+    for pid in pids:
+        handle = kernel32.OpenProcess(PROCESS_TERMINATE, False, pid)
+        if not handle:
+            continue
+        try:
+            if kernel32.TerminateProcess(handle, 1):
+                closed += 1
+        finally:
+            kernel32.CloseHandle(handle)
+    return closed
+
+
 def is_desktop_session(path: str | None) -> bool:
     """Claude Code that the desktop app runs for its own sessions. It is signed
     in by the desktop app, not through `.credentials.json`."""
-    return bool(path) and DESKTOP_SESSION_MARKER in path.lower()
+    if not path:
+        return False
+    lowered = path.lower()
+    return any(marker in lowered for marker in DESKTOP_SESSION_MARKERS)
 
 
 def terminal_session_pids() -> list[int]:
@@ -106,16 +133,7 @@ def terminal_session_pids() -> list[int]:
 
 def close_terminal_sessions() -> int:
     """Force-close terminal Claude Code sessions. Returns how many were closed."""
-    closed = 0
-    for pid in terminal_session_pids():
-        handle = kernel32.OpenProcess(PROCESS_TERMINATE, False, pid)
-        if not handle:
-            continue
-        try:
-            if kernel32.TerminateProcess(handle, 1):
-                closed += 1
-        finally:
-            kernel32.CloseHandle(handle)
+    closed = terminate(terminal_session_pids())
     log.info("closed %d terminal Claude Code session(s)", closed)
     return closed
 

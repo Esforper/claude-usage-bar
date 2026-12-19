@@ -61,6 +61,26 @@ def draw_rounded_bar(
     painter.drawRoundedRect(filled, radius, radius)
 
 
+def draw_time_marker(
+    painter: QPainter,
+    rect: QRectF,
+    fraction: float | None,
+    color: QColor,
+    *,
+    overhang: float = 2.0,
+) -> None:
+    """A thin upright line at how far through the window we are, like the
+    marker on Claude's own usage page. Usage past it is ahead of an even pace."""
+    if fraction is None:
+        return
+    x = rect.left() + rect.width() * max(0.0, min(1.0, fraction))
+    width = max(1.5, rect.height() * 0.18)
+    marker = QRectF(x - width / 2, rect.top() - overhang, width, rect.height() + overhang * 2)
+    painter.setPen(Qt.PenStyle.NoPen)
+    painter.setBrush(color)
+    painter.drawRoundedRect(marker, width / 2, width / 2)
+
+
 def draw_container(painter: QPainter, metrics: Metrics, style: str) -> None:
     """Optional chip behind the bars, so the widget looks placed, not pasted."""
     fill, border = container_colors(style)
@@ -120,6 +140,14 @@ def render_bar(
     main_rect = QRectF(inset, metrics.main_y, track_width, metrics.main_height)
     draw_rounded_bar(painter, main_rect, snapshot.five_hour.fraction, color, track)
 
+    if snapshot.has_data:
+        marker = QColor(palette.text)
+        marker.setAlphaF(0.9)
+        draw_time_marker(
+            painter, weekly_rect, snapshot.seven_day.elapsed_fraction(), marker, overhang=1.0
+        )
+        draw_time_marker(painter, main_rect, snapshot.five_hour.elapsed_fraction(), marker)
+
     if not show_percent_text:
         return
 
@@ -165,11 +193,17 @@ def render_mini_bars(
     fill: QColor,
     track: QColor,
     height: float = 6.0,
+    *,
+    marker: float | None = None,
+    marker_color: QColor | None = None,
 ) -> None:
-    """Single bar used inside the tooltip and the detail panel."""
+    """Single bar used inside the tooltip and the detail panel, with the
+    elapsed-time marker when `marker` is given."""
     painter.setRenderHint(QPainter.RenderHint.Antialiasing, True)
     bar = QRectF(rect.left(), rect.top(), rect.width(), height)
     draw_rounded_bar(painter, bar, fraction, fill, track)
+    if marker is not None:
+        draw_time_marker(painter, bar, marker, marker_color or QColor(255, 255, 255, 230))
 
 
 def render_tray_icon(

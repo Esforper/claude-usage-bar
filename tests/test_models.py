@@ -76,3 +76,74 @@ def test_with_state_keeps_the_numbers_and_the_data_flag():
     assert stale.has_data is True
     assert stale.is_usable is True
     assert stale.fetched_at == original.fetched_at  # age must keep counting up
+
+
+def test_cached_reading_round_trips_and_comes_back_stale():
+    snapshot = UsageSnapshot(
+        five_hour=LimitWindow("five_hour", "5-hour", 42.0, NOW + timedelta(hours=2)),
+        seven_day=LimitWindow("seven_day", "Weekly", 39.0, NOW + timedelta(days=3)),
+        plan="Claude Pro",
+        fetched_at=NOW,
+    )
+    restored = UsageSnapshot.from_cache(snapshot.to_dict(), now=NOW)
+
+    assert restored is not None
+    assert restored.five_hour.percent == 42.0
+    assert restored.seven_day.resets_at == NOW + timedelta(days=3)
+    assert restored.plan == "Claude Pro"
+    assert restored.fetched_at == NOW
+    assert restored.state is ConnectionState.STALE
+    assert restored.has_data is True
+
+
+def test_cached_window_past_its_reset_starts_over_at_zero():
+    snapshot = UsageSnapshot(
+        five_hour=LimitWindow("five_hour", "5-hour", 80.0, NOW - timedelta(minutes=5)),
+        seven_day=LimitWindow("seven_day", "Weekly", 39.0, NOW + timedelta(days=3)),
+        fetched_at=NOW - timedelta(hours=6),
+    )
+    restored = UsageSnapshot.from_cache(snapshot.to_dict(), now=NOW)
+
+    assert restored is not None
+    assert restored.five_hour.percent == 0.0
+    assert restored.five_hour.resets_at is None
+    assert restored.seven_day.percent == 39.0
+
+
+def test_unreadable_cache_is_ignored():
+    assert UsageSnapshot.from_cache({"five_hour": {"key": "x"}}) is None
+
+
+# ------------------------------------------------------- elapsed-time marker
+
+
+def test_elapsed_fraction_of_the_five_hour_window():
+    from datetime import UTC, datetime, timedelta
+
+    from claude_usage_bar.core.models import LimitWindow
+
+    now = datetime(2026, 12, 19, 22, 0, tzinfo=UTC)
+    reset = now + timedelta(hours=4, minutes=7)
+    window = LimitWindow("five_hour", "5-hour", 21.0, resets_at=reset)
+    assert abs(window.elapsed_fraction(now) - 53 / 300) < 1e-9
+    assert window.elapsed_text(now) == "53m / 5h"
+
+
+def test_elapsed_day_of_a_weekly_window():
+    from datetime import UTC, datetime, timedelta
+
+    from claude_usage_bar.core.models import LimitWindow
+
+    now = datetime(2026, 12, 19, 22, 0, tzinfo=UTC)
+    reset = now + timedelta(days=2, hours=15)
+    window = LimitWindow("seven_day", "Weekly", 71.0, resets_at=reset)
+    assert window.elapsed_text(now) == "day 5/7"
+    opus = LimitWindow("seven_day_opus", "Opus", 1.0, resets_at=now + timedelta(days=7))
+    assert opus.elapsed_fraction(now) == 0.0
+
+
+def test_no_marker_without_a_reset_time_or_a_known_length():
+    from claude_usage_bar.core.models import LimitWindow
+
+    assert LimitWindow("five_hour", "5-hour", 1.0).elapsed_fraction() is None
+    assert LimitWindow("other", "x", 1.0).elapsed_text() is None

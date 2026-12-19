@@ -132,6 +132,8 @@ class UsageTooltip(QWidget):
             bars.render_mini_bars(
                 painter, QRectF(PAD, y, inner, ROW_BAR_H),
                 window.fraction, color, pal.track, ROW_BAR_H,
+                marker=window.elapsed_fraction() if self._snapshot.has_data else None,
+                marker_color=pal.panel_text,
             )
             y += ROW_BAR_H + 4
 

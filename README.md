@@ -17,10 +17,12 @@ tried](#embedding-in-the-taskbar-three-measured-approaches).
 - Starts at logon, sits in the background, no admin rights needed
 - Right-click: minimise to tray, refresh, pick the account to show, settings, quit
 - Hover: exact percentages and reset countdowns
+- A thin marker on each bar shows how far through the window you are, as on
+  Claude's own usage page: usage past the marker is ahead of an even pace
 - Click: detail panel, including the per-model breakdown and an **All accounts** button
 - **Several Claude accounts**: every account you `claude /login` with is
-  remembered; see them side by side and switch Claude Code between them
-  ([Multiple accounts](#multiple-accounts))
+  remembered; see them side by side, switch Claude Code between them, and switch
+  the Claude desktop app between them ([Multiple accounts](#multiple-accounts))
 - Start Menu and desktop shortcuts, so it is in the Windows app list
 - Threshold notifications, **off by default**
 - English and Turkish, switchable in settings
@@ -116,10 +118,22 @@ not by whoever is using the bar. Adding a language is one dict; see
 
 ## Multiple accounts
 
-**Adding one.** Sign in from a terminal with `claude /login`. The bar notices
-the new session in `.credentials.json`, asks Anthropic whose it is, and saves a
-copy under `%APPDATA%\ClaudeUsageBar\accounts\`. Do it once per account; the
-next `/login` replaces Claude Code's session, but the bar keeps the earlier one.
+**Adding one.** Right-click → **Account → Add account…**, or **Add account…**
+in the Accounts window. A console opens with `claude auth login`, run with
+`CLAUDE_CONFIG_DIR` set to a scratch folder, so the session Claude Code is using
+is not touched. Open the printed link in a **private browser window** (a normal
+one may sign in as whichever claude.ai account it already has), sign in, and
+paste the code back. The bar saves the account and deletes the scratch folder;
+it never logs that sign-in out, because a logout revokes the token. Signing in
+again to a saved account replaces its tokens, which brings back an account whose
+saved session has died. The method follows
+[claude-swap](https://github.com/realiti4/claude-swap)'s `cswap login` (MIT).
+
+`claude /login` in a terminal still works: the bar notices the new session and
+saves it. But it replaces Claude Code's session, and the replaced account keeps
+only the tokens the bar saved last, which are dead if Claude Code renewed them
+while the bar was not running. **Never run `/logout` before switching**: it
+revokes the account's token.
 
 **Seeing them.** Click the bar → **All accounts**, or right-click →
 **Account → Accounts…**. Every saved account gets a row with its plan, 5-hour
@@ -134,13 +148,27 @@ signed in with; picking a specific account pins it.
 
 **Switching Claude Code.** **Make active** writes that account's session into
 `.credentials.json`, after saving the outgoing account's newest tokens and
-backing the file up; `mcpOAuth` and every other key are left alone. Claude
-Code sessions already open in a terminal keep the old account until they
-restart, so if any are running you choose:
+backing the file up; `mcpOAuth` and every other key are left alone. It also
+sets `oauthAccount` in `~/.claude.json`, the key Claude Code reads to know which
+account it is signed in as; without it Claude Code keeps naming the old account.
+Both files are written while holding Claude Code's own lock folders
+(`.oauth_refresh.lock`, `~/.claude.lock`, `~/.claude.json.lock`), so a running
+session cannot save a renewed old-account token over the new one. If Claude
+Code holds a lock for more than a few seconds, the switch stops and nothing is
+changed; try again. The method follows
+[claude-swap](https://github.com/realiti4/claude-swap) (MIT). Note: the
+desktop app's Code tab can rewrite `oauthAccount` with its own account when it
+starts.
+
+Claude Code re-reads `.credentials.json` when it changes, so a session already
+open in a terminal moves to the new account on its next message; the chat
+history stays, the account behind it changes. Recent Claude Code versions may
+pause such a session with *"This session belongs to another account"* until
+you answer (per claude-swap's notes). So if any are running you choose:
 
 | Choice | What happens |
 |---|---|
-| Switch now | Switches; the open sessions carry on with the old account |
+| Switch now | Switches; the open sessions move to the new account on their next message |
 | Close sessions and switch | Force-closes terminal `claude.exe` processes, then switches |
 | Switch when they end | Checks every 5 s and switches once none are left (can be cancelled) |
 | Cancel | Nothing changes |
@@ -148,6 +176,36 @@ restart, so if any are running you choose:
 Only terminal sessions count. The Claude desktop app, and the Claude Code it
 runs for its own sessions, sign in on their own and are never closed. A pending
 switch is forgotten if the bar restarts.
+
+**Switching the Claude desktop app.** The desktop app keeps its sign-in in its
+own data folder (`%APPDATA%\Claude`, or `%LOCALAPPDATA%\Claude-Data\…` on
+newer builds), not in `.credentials.json`, so **Make active** does not move it.
+Right-click → **Claude Desktop** → an account (or **Switch Claude Desktop** in
+the Accounts window) closes the app, parks the current account's data under
+`%APPDATA%\ClaudeUsageBar\desktop-accounts\`, moves the chosen account's data
+in, and starts the app again. The tick shows which account it is on. The
+first time, the bar asks which account the app is signed in with now, and the
+first switch to an account opens Claude signed out: sign in once, and the
+account is kept from then on.
+
+- Each account keeps its own sign-in, settings, connectors and local Claude
+  Code / Cowork sessions. Chats live online and are not touched.
+- Claude Code sessions running inside the app stop, because the app closes;
+  the bar says how many first. A Claude Code started from a terminal is not
+  touched.
+- Shared by every account and never moved: `vm_bundles` (the Cowork VM image)
+  and the MCP setup (`claude_desktop_config.json`, the desktop extensions and
+  their settings). Browser caches are deleted, never moved.
+- **Ctrl+Alt+F8** switches to the next saved account from anywhere. The bar
+  asks first only when Claude Code sessions are running in the app or the
+  account needs its first sign-in.
+- Every move is a rename, written to a journal. A failed move undoes the
+  others; a switch a crash cut short is undone the next time the bar starts.
+- **Never use Log out inside Claude**: it ends that account's saved sign-in.
+
+The method follows
+[blackrowan-studio/claude-account-switcher](https://github.com/blackrowan-studio/claude-account-switcher)
+(MIT).
 
 **Who renews which token.** The active account's saved copy is only a mirror:
 its live token is the one in `.credentials.json`, and renewing it through the
